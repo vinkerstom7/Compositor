@@ -12,7 +12,30 @@ let bin = null;
 let probing = null;
 let running = null;
 
-function candidates() {
+const EDITORS = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'];
+const versionOf = (name) => (name.match(/claude-code-(\d+(?:\.\d+)*)/) || [0, '0'])[1].split('.').map(Number);
+const newerFirst = (a, b) => {
+  const x = versionOf(a);
+  const y = versionOf(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((y[i] || 0) !== (x[i] || 0)) return (y[i] || 0) - (x[i] || 0);
+  return 0;
+};
+
+async function fromEditors() {
+  const home = os.homedir();
+  const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
+  const found = [];
+  for (const editor of EDITORS) {
+    const dir = path.join(home, editor, 'extensions');
+    let names = [];
+    try { names = await fs.readdir(dir); } catch { continue; }
+    names.filter((n) => /^anthropic\.claude-code-/i.test(n)).sort(newerFirst)
+      .forEach((n) => found.push(path.join(dir, n, 'resources', 'native-binary', exe)));
+  }
+  return found;
+}
+
+async function candidates() {
   const home = os.homedir();
   const list = ['claude'];
   if (process.platform === 'win32') {
@@ -21,7 +44,7 @@ function candidates() {
   } else {
     list.push(path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude');
   }
-  return list;
+  return list.concat(await fromEditors());
 }
 
 const works = (cmd) => new Promise((resolve) => {
@@ -32,7 +55,7 @@ async function find() {
   if (bin) return bin;
   if (!probing) {
     probing = (async () => {
-      for (const cmd of candidates()) if (await works(cmd)) return cmd;
+      for (const cmd of await candidates()) if (await works(cmd)) return cmd;
       return null;
     })();
   }
