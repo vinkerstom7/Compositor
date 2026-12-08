@@ -18,6 +18,10 @@ O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com 
 
 Em **Mais opções > Envio direto**, cole o link do webhook de cada canal, ou cole o código de configuração que alguém da equipe copiou. Os links ficam salvos só no seu computador.
 
+## Chat do Claude
+
+Se o PC tiver o Claude Code instalado e logado, aparece um campo no topo: você escreve o que fez e o Claude preenche os campos. Usa a conta de quem está no PC. Sem o Claude Code, o campo não aparece e o resto funciona igual.
+
 ## Lançar uma versão nova
 
 1. Mude o número em `"version"` no `package.json` (ex.: `1.0.0` para `1.0.1`).

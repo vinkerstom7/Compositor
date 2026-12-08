@@ -620,7 +620,7 @@ function aiUndo(){
  document.querySelectorAll('.aifill .lk').forEach(b=>b.remove());
 }
 function aiMsg(cls,text){const el=document.createElement('div');el.className='aim '+cls;el.textContent=text;$('aimsgs').appendChild(el);$('aibox').hidden=false;$('aimsgs').scrollTop=1e6;return el}
-const aiErr=e=>e.code==='rate_limited'?(e.reason==='usage_limit'?'Seu limite de uso do Claude acabou por agora. Dá pra preencher os campos na mão.':'Muitos pedidos seguidos. Espere um pouco e tente de novo.'):e.code==='session_expired'?'Sua sessão do Claude expirou. Entre de novo no app do Claude.':e.code==='refused'?'O Claude não respondeu a esse pedido. Tente escrever de outro jeito.':e.code==='prompt_too_large'?'Ficou grande demais. Limpe a conversa e mande um pedido menor.':'Não consegui falar com o Claude agora. Tente de novo.';
+const aiErr=e=>e.code==='login'?'O Claude Code deste PC não está logado. Abra o Claude Code, entre na sua conta e tente de novo.':e.code==='timeout'?'O Claude demorou demais pra responder. Tente de novo.':e.code==='missing'?'Não achei o Claude Code neste PC. Preencha os campos na mão.':e.code==='rate_limited'?(e.reason==='usage_limit'?'Seu limite de uso do Claude acabou por agora. Dá pra preencher os campos na mão.':'Muitos pedidos seguidos. Espere um pouco e tente de novo.'):e.code==='session_expired'?'Sua sessão do Claude expirou. Entre de novo no app do Claude.':e.code==='refused'?'O Claude não respondeu a esse pedido. Tente escrever de outro jeito.':e.code==='prompt_too_large'?'Ficou grande demais. Limpe a conversa e mande um pedido menor.':'Não consegui falar com o Claude agora. Tente de novo.';
 function aiOff(){AI.on=false;$('ai').hidden=true;renderGuide()}
 async function aiSend(text){
  text=String(text||'').trim();
@@ -663,7 +663,7 @@ function showHelp(){
  const app=!!D.api,st=app?[
   ['Abra o canal no Discord','Em fórum, clique em Nova postagem antes.'],
   ['Aperte Ctrl + Shift + Espaço','O Compositor abre por cima, já no canal certo.'],
-  D.api.native?['Preencha os campos','Escolha o canal e escreva o que fez. A prévia mostra como vai ficar no Discord.']:['Conte pro Claude ou preencha os campos','No topo, escreva o que você fez e o Claude preenche no padrão. Ou preencha na mão, sem gastar seu plano.'],
+  D.api.native&&!AI.on?['Preencha os campos','Escolha o canal e escreva o que fez. A prévia mostra como vai ficar no Discord.']:['Conte pro Claude ou preencha os campos','No topo, escreva o que você fez e o Claude preenche no padrão. Ou preencha na mão, sem gastar seu plano.'],
   ['Confira a prévia e aperte Ctrl + Enter','Ele envia ou cola no Discord, conforme o canal.']
  ]:[
   ['Instale como app','No menu de três pontinhos, em Instalar como app. Assim ele abre com atalho por cima do Discord e cola sozinho.'],
@@ -912,6 +912,9 @@ async function initNative(n){
  const v=await n.version().catch(()=>'');
  const m=$('updmenu');m.hidden=false;m.textContent=v?`Procurar atualização (versão ${v})`:'Procurar atualização';
  n.update.on(showUpdate);
+ n.ai.available().then(ok=>{if(!ok||AI.on)return;
+  AI.fn=async(turns,o)=>{const stop=()=>{n.ai.cancel().catch(()=>{})};if(o&&o.signal)o.signal.addEventListener('abort',stop,{once:true});const r=await n.ai.ask(turns);if(!r||!r.ok){const e=new Error('falhou');e.code=(r&&r.code)||'failed';throw e}return{text:r.text}};
+  AI.on=true;$('ai').hidden=false;renderGuide()}).catch(()=>{});
  $('updbtn').addEventListener('click',()=>{const a=$('updbtn').dataset.a;$('updbtn').disabled=true;(a==='download'?n.update.download():a==='install'?n.update.install():n.update.check()).then(u=>{if(u)showUpdate(u)}).catch(()=>{$('updbtn').disabled=false})});
  showUpdate(await n.update.state().catch(()=>null));
 }

@@ -1,7 +1,7 @@
 {
   "name": "compositor",
   "productName": "Compositor",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Monta e envia os posts da equipe no Discord.",
   "main": "src/main/main.js",
   "author": {

@@ -4,6 +4,7 @@ const os = require('os');
 const fs = require('fs/promises');
 const { exec } = require('child_process');
 const net = require('./net');
+const ai = require('./ai');
 
 const SIZE = { width: 1120, height: 820, minWidth: 400, minHeight: 520 };
 const ICON = path.join(__dirname, 'tray.png');
@@ -117,6 +118,10 @@ ipcMain.handle('fs:rm', async (_e, file) => {
   const full = tempFile(file);
   if (full) await fs.rm(full, { force: true });
 });
+
+ipcMain.handle('ai:available', () => ai.available());
+ipcMain.handle('ai:ask', (_e, turns) => ai.ask(turns, app.getPath('userData')));
+ipcMain.handle('ai:cancel', () => ai.cancel());
 
 ipcMain.handle('net:http', (_e, method, url, body, files) => net.send(method, url, body, files));
 

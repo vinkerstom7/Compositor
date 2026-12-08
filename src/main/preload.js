@@ -46,6 +46,11 @@ const desktop = {
   native: {
     version: () => call('app:version'),
     http: (method, url, body, files) => call('net:http', method, url, body, files),
+    ai: {
+      available: () => call('ai:available'),
+      ask: (turns) => call('ai:ask', turns),
+      cancel: () => call('ai:cancel')
+    },
     update: {
       state: () => call('update:state'),
       check: () => call('update:check'),
