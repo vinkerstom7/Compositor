@@ -35,16 +35,33 @@ async function fromEditors() {
   return found;
 }
 
+async function fromDesktop() {
+  if (process.platform !== 'win32' || !process.env.APPDATA) return [];
+  const dir = path.join(process.env.APPDATA, 'Claude', 'claude-code');
+  let names = [];
+  try { names = await fs.readdir(dir); } catch { return []; }
+  return names.sort().reverse().map((n) => path.join(dir, n, 'claude.exe'));
+}
+
+let manual = null;
+const configFile = (dataDir) => path.join(dataDir, 'claude.json');
+
+async function loadManual(dataDir) {
+  if (manual !== null) return manual;
+  try { manual = String(JSON.parse(await fs.readFile(configFile(dataDir), 'utf8')).path || ''); } catch { manual = ''; }
+  return manual;
+}
+
 async function candidates() {
   const home = os.homedir();
-  const list = ['claude'];
+  const list = manual ? [manual, 'claude'] : ['claude'];
   if (process.platform === 'win32') {
-    list.push(path.join(home, '.local', 'bin', 'claude.exe'));
+    list.push(path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'));
     if (process.env.APPDATA) list.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
   } else {
     list.push(path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude');
   }
-  return list.concat(await fromEditors());
+  return list.concat(await fromEditors(), await fromDesktop());
 }
 
 const works = (cmd) => new Promise((resolve) => {
@@ -64,7 +81,28 @@ async function find() {
   return bin;
 }
 
-const available = async () => !!(await find());
+async function status(dataDir) {
+  await loadManual(dataDir);
+  const cmd = await find();
+  return { found: !!cmd };
+}
+
+async function recheck(dataDir) {
+  bin = null;
+  return status(dataDir);
+}
+
+async function setManual(dataDir, file) {
+  const full = path.resolve(String(file || ''));
+  if (!/^claude(\.exe|\.cmd)?$/i.test(path.basename(full)) || !(await works(full))) return { found: !!bin, rejected: true };
+  manual = full;
+  bin = full;
+  try {
+    await fs.mkdir(dataDir, { recursive: true });
+    await fs.writeFile(configFile(dataDir), JSON.stringify({ path: full }), 'utf8');
+  } catch {}
+  return { found: true };
+}
 
 function kill(child) {
   if (!child || child.exitCode !== null) return;
@@ -129,6 +167,7 @@ function read(res) {
 }
 
 async function ask(turns, dataDir) {
+  await loadManual(dataDir);
   const cmd = await find();
   if (!cmd) return { ok: false, code: 'missing' };
   if (running) return { ok: false, code: 'failed' };
@@ -150,4 +189,4 @@ function cancel() {
   if (running) running.stop('cancelled');
 }
 
-module.exports = { available, ask, cancel };
+module.exports = { status, recheck, setManual, ask, cancel };

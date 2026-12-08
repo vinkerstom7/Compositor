@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, shell, nativeImage, dialog } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs/promises');
@@ -119,7 +119,17 @@ ipcMain.handle('fs:rm', async (_e, file) => {
   if (full) await fs.rm(full, { force: true });
 });
 
-ipcMain.handle('ai:available', () => ai.available());
+ipcMain.handle('ai:status', () => ai.status(app.getPath('userData')));
+ipcMain.handle('ai:recheck', () => ai.recheck(app.getPath('userData')));
+ipcMain.handle('ai:pick', async () => {
+  const res = await dialog.showOpenDialog(win, {
+    title: 'Escolha o claude.exe',
+    properties: ['openFile'],
+    filters: [{ name: 'Claude Code', extensions: process.platform === 'win32' ? ['exe', 'cmd'] : ['*'] }]
+  });
+  if (res.canceled || !res.filePaths.length) return { cancelled: true };
+  return ai.setManual(app.getPath('userData'), res.filePaths[0]);
+});
 ipcMain.handle('ai:ask', (_e, turns) => ai.ask(turns, app.getPath('userData')));
 ipcMain.handle('ai:cancel', () => ai.cancel());
 

@@ -83,6 +83,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .help .row{display:flex;gap:8px;flex-wrap:wrap}
 .help .sec{flex:1;border:1px solid var(--line);background:var(--in);color:var(--ink);border-radius:10px;min-height:36px;padding:0 10px;font-weight:600;font-size:13px;cursor:pointer}
 .help .sec:hover{background:var(--in2)}
+.teamlk{background:none;border:1px dashed var(--line);border-radius:9px;color:var(--acc2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:10px 12px;width:100%;text-align:left}
+.teamlk:hover{border-color:var(--acc2)}
 .help .note{margin:10px 0 0;font-size:12px;color:var(--mute);min-height:16px}
 </style>
 <dialog class="help" id="hooks" aria-labelledby="hooksh">
@@ -95,6 +97,21 @@ button,input,select,textarea{font:inherit;color:inherit}
 <p class="note" id="hknote" role="status"></p>
 <button class="ok" id="hkok" type="button">Pronto</button>
 </dialog>
+<dialog class="help" id="team" aria-labelledby="teamh">
+<h2 id="teamh">Nomes da equipe</h2>
+<p class="lead">Um nome por linha. Eles aparecem na daily, no responsável das demandas e na assinatura do envio direto.</p>
+<textarea id="teamta" rows="5" spellcheck="false" aria-label="Nomes da equipe, um por linha" placeholder="Um nome por linha"></textarea>
+<p class="note" id="teamnote" role="status"></p>
+<button class="ok" id="teamok" type="button">Salvar</button>
+</dialog>
+<dialog class="help" id="cl" aria-labelledby="clh">
+<h2 id="clh">Chat do Claude</h2>
+<p class="lead" id="clst"></p>
+<p class="lead" id="clhow">O chat usa o Claude Code deste PC, com a conta que estiver logada nele. O jeito mais fácil de ter: instale a extensão "Claude Code" no VS Code, abra ela uma vez e entre na sua conta. Depois clique em Procurar de novo.</p>
+<div class="row"><button class="sec" id="clre" type="button">Procurar de novo</button><button class="sec" id="clpick" type="button">Escolher o claude.exe</button></div>
+<p class="note" id="clnote" role="status"></p>
+<button class="ok" id="clok" type="button">Pronto</button>
+</dialog>
 <main class="stage">
 <section class="pop" aria-label="Compositor de posts">
 <div class="hd">
@@ -102,7 +119,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <div class="t"><b>Compositor</b><span id="sub">Posts da equipe no Discord</span></div>
 <span class="sp"></span>
 <div style="position:relative"><button class="ib" id="more" type="button" aria-label="Mais opções" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
-<div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
+<div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="team">Nomes da equipe</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="claude" id="clmenu" hidden>Chat do Claude</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
 <button class="ib flat" id="hidewin" type="button" aria-label="Fechar" title="Fechar (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
 </div>
 
@@ -273,7 +290,9 @@ body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.1
 
 <script>
 {
-const PEOPLE=['Vink','Robert','Gek'];
+const PEOPLE=[];
+const NAME_RE=/^[\p{L}\p{N}][\p{L}\p{N} ._-]{0,23}$/u,PEOPLE_MAX=12;
+const cleanNames=list=>{const out=[];for(const x of Array.isArray(list)?list:[]){const n=String(x||'').trim().replace(/\s+/g,' ');if(NAME_RE.test(n)&&!out.some(y=>y.toLowerCase()===n.toLowerCase())&&out.length<PEOPLE_MAX)out.push(n)}return out};
 const S={get(k,d){try{const v=localStorage.getItem('compositor.v1.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('compositor.v1.'+k,JSON.stringify(v))}catch(e){}}};
 const pad=n=>String(n).padStart(2,'0');
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
@@ -344,9 +363,15 @@ const T=[
 ];
 
 const $=id=>document.getElementById(id);
+const TEAM_HINT='<button type="button" class="teamlk" data-team="1">Adicione os nomes da equipe pra preencher aqui</button>';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let cur=S.get('tpl','daily');if(!T.find(t=>t.id===cur))cur='daily';
 const drafts=S.get('drafts',{});
+(()=>{let list=S.get('people',null);
+ if(!Array.isArray(list)){list=[];for(const d of Object.values(drafts))if(d&&typeof d==='object')for(const k of Object.keys(d)){const m=/^(?:fr|it)_(.+)$/.exec(k);if(m)list.push(m[1])}const w=S.get('who','');if(w)list.push(w)}
+ PEOPLE.push(...cleanNames(list));
+})();
+function setPeople(list){PEOPLE.splice(0,PEOPLE.length,...cleanNames(list));S.set('people',PEOPLE);if(!PEOPLE.includes(S.get('who','')))S.set('who','')}
 for(const id in drafts)delete drafts[id].__raw;
 let rawOverride=null,editing=false;
 const tpl=()=>T.find(t=>t.id===cur);
@@ -364,18 +389,19 @@ function field(f,v){
  const id='f_'+f.k,lab=`<label for="${id}">${esc(f.l)}${f.req?' <span class="req" aria-hidden="true">*</span>':''}</label>`,val=v[f.k]??'',ph=f.ph?` placeholder="${esc(f.ph)}"`:'';
  let inp;
  if(f.t==='select')inp=`<select id="${id}" data-k="${f.k}">${f.o.map(o=>`<option value="${esc(o)}"${o===val?' selected':''}>${o?esc(o):'—'}</option>`).join('')}</select>`;
- else if(f.t==='person')inp=`<select id="${id}" data-k="${f.k}"><option value="">—</option>${PEOPLE.map(o=>`<option${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
- else if(f.t==='multi'){const a=Array.isArray(val)?val:[];return`<div class="f w"><label>${esc(f.l)}</label><div class="chips">${PEOPLE.map(p=>`<label><input type="checkbox" data-m="${f.k}" value="${p}"${a.includes(p)?' checked':''}>${p}</label>`).join('')}</div></div>`}
+ else if(f.t==='person'&&!PEOPLE.length)inp=TEAM_HINT;
+ else if(f.t==='person')inp=`<select id="${id}" data-k="${f.k}"><option value="">—</option>${PEOPLE.map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
+ else if(f.t==='multi'){const a=Array.isArray(val)?val:[];return`<div class="f w"><label>${esc(f.l)}</label><div class="chips">${PEOPLE.length?PEOPLE.map(p=>`<label><input type="checkbox" data-m="${f.k}" value="${esc(p)}"${a.includes(p)?' checked':''}>${esc(p)}</label>`).join(''):TEAM_HINT}</div></div>`}
  else if(f.t==='area'||f.t==='list')inp=`<textarea id="${id}" data-k="${f.k}" rows="${f.big?7:3}"${ph}>${esc(val)}</textarea>`;
  else inp=`<input id="${id}" data-k="${f.k}" type="${f.t==='date'?'date':'text'}" value="${esc(val)}"${ph}>`;
  return`<div class="f${f.w?' w':''}" data-f="${f.k}">${lab}${inp}</div>`;
 }
 const GUIDE={
-daily:{tips:['Uma daily por dia, no fim do dia.','Área do dia: uma palavra com o que você mais fez.','Cada tópico começa com o verbo: Fiz, Ajustei, Testei, Travado em.'],ex:()=>({assunto:'Organização do Servidor',data:today(),fr_Vink:'Organização',it_Vink:'Organizei o servidor em 5 categorias\nMontei o documento de padrões',fr_Gek:'Build',it_Gek:'Comecei a arena do boss'})},
-livre:{tips:['Comece pelo assunto em uma frase.','Linha começando com - vira lista.','Marque com @ quem precisa ver.'],ex:()=>({texto:'Subi a textura nova da espada.\n- Falta o brilho no fio\n- @Robert confere o tamanho'})},
+daily:{tips:['Uma daily por dia, no fim do dia.','Área do dia: uma palavra com o que você mais fez.','Cada tópico começa com o verbo: Fiz, Ajustei, Testei, Travado em.'],ex:()=>({assunto:'Organização do Servidor',data:today(),...(PEOPLE[0]?{['fr_'+PEOPLE[0]]:'Organização',['it_'+PEOPLE[0]]:'Organizei o servidor em 5 categorias\nMontei o documento de padrões'}:{}),...(PEOPLE[1]?{['fr_'+PEOPLE[1]]:'Build',['it_'+PEOPLE[1]]:'Comecei a arena do boss'}:{})})},
+livre:{tips:['Comece pelo assunto em uma frase.','Linha começando com - vira lista.','Marque com @ quem precisa ver.'],ex:()=>({texto:'Subi a textura nova da espada.\n- Falta o brilho no fio\n- @alguém confere o tamanho'})},
 ideias:{tips:['Nome curto e provisório: dá pra mudar depois.','Ideia em uma frase: o que o jogador faz.','Por que vende: o que faz uma equipe querer comprar.'],ex:()=>({nome:'Dungeons e Bosses',tamanho:'grande',ideia:'Masmorras com um boss no fim de cada uma.',vende:'Aventura com boss é o que mais chama atenção no Marketplace.'})},
 gd:{tips:['Só para ideia já aprovada.','Resumo em duas frases.','Conteúdo separado por tipo, um item por linha.'],ex:()=>({addon:'DungeonsBosses',resumo:'Masmorras de 3 andares com um boss no fim.',mobs:'Fire Golem\nEsqueleto arqueiro',mec:'Chave que abre a sala do boss'})},
-dem:{tips:['Uma tarefa por post, pequena o bastante pra fechar em poucos dias.','Título: Addon — o que fazer.','Pronto quando: o que precisa estar funcionando pra fechar.'],ex:()=>({addon:'DungeonsBosses',tarefa:'Modelar Fire Golem',resp:'Robert',area:'arte',oque:'Modelo e textura do Fire Golem, com animação de ataque.',pronto:'Golem dentro do jogo, animado.'})},
+dem:{tips:['Uma tarefa por post, pequena o bastante pra fechar em poucos dias.','Título: Addon — o que fazer.','Pronto quando: o que precisa estar funcionando pra fechar.'],ex:()=>({addon:'DungeonsBosses',tarefa:'Modelar Fire Golem',resp:PEOPLE[0]||'',area:'arte',oque:'Modelo e textura do Fire Golem, com animação de ataque.',pronto:'Golem dentro do jogo, animado.'})},
 qareg:{tips:['Um post por addon em teste. Primeiro registro: escolha "Addon novo em teste".','Depois, cada teste é uma resposta dentro do post: uma linha por teste.','Deu bug: marque bug e descreva o que acontece. A conversa segue no post.'],ex:()=>({modo:vals().modo,addon:'DungeonsBosses',versao:'0.3.1',data:today(),testado:'Ataque do boss\nDrop da chave',res:'aprovado'})},
 log:{tips:['Primeira versão do addon: escolha "Post novo do addon". O título é só o nome do addon.','Versões seguintes: resposta dentro do post que já existe.','Cada item diz o que mudou pro jogador.'],ex:()=>({modo:vals().modo,addon:'DungeonsBosses',versao:'0.4.0',data:today(),add:'Fire Golem, boss do andar 3',fix:'Golem atravessando parede',mud:'Vida do boss de 300 para 450'})},
 eq:{tips:['Uma equipe por bloco, com uma linha em branco entre elas.','Primeira linha: o nome. Depois, um contato por linha: link, e-mail ou observação.','Lista longa é dividida sozinha em várias mensagens.'],ex:()=>({titulo:'Publicadoras',lista:'Equipe Exemplo\nhttps://equipe-exemplo.com\nhttps://x.com/equipeexemplo\ncontato@equipe-exemplo.com\n\nOutra Equipe\nhttps://discord.gg/convite'})},
@@ -395,7 +421,7 @@ function renderForm(){
  const xs=t.f.filter(f=>f.x),open=S.get('more',false);
  let h=t.f.filter(f=>!f.x||open).map(f=>field(f,v)).join('');
  if(xs.length)h+=`<button type="button" class="morebtn" id="morebtn">${open?'Menos campos':'Mais detalhes ('+xs.length+')'}</button>`;
- if(t.daily)h+=PEOPLE.map(p=>`<div class="person"><b>${p}</b><div class="f"><label for="fr_${p}">Área do dia</label><input id="fr_${p}" data-k="fr_${p}" value="${esc(v['fr_'+p]||'')}" placeholder="Ex.: Organização"></div><div class="f"><label for="it_${p}">O que fez (um por linha)</label><textarea id="it_${p}" data-k="it_${p}" rows="3" placeholder="Ex.: Organizei o servidor&#10;Montei o documento de padrões">${esc(v['it_'+p]||'')}</textarea></div></div>`).join('');
+ if(t.daily)h+=PEOPLE.length?PEOPLE.map((p,i)=>`<div class="person"><b>${esc(p)}</b><div class="f"><label for="fr_p${i}">Área do dia</label><input id="fr_p${i}" data-k="fr_${esc(p)}" value="${esc(v['fr_'+p]||'')}" placeholder="Ex.: Organização"></div><div class="f"><label for="it_p${i}">O que fez (um por linha)</label><textarea id="it_p${i}" data-k="it_${esc(p)}" rows="3" placeholder="Ex.: Organizei o servidor&#10;Montei o documento de padrões">${esc(v['it_'+p]||'')}</textarea></div></div>`).join(''):`<div class="f w">${TEAM_HINT}</div>`;
  $('form').innerHTML=h;growAll();
 }
 const grow=el=>{el.style.height='auto';el.style.height=Math.min(360,el.scrollHeight+2)+'px'};
@@ -807,7 +833,7 @@ function renderHooks(){
  const on=canSend();
  $('hkhow').textContent=on?'No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.':'O envio direto funciona no app instalado no Windows, com as permissões ativadas. Sem isso o Compositor continua copiando e colando.';
  $('hkrows').innerHTML=HOOK_CH.map(ch=>hooks[ch]?`<div class="r"><b>#${ch}</b><span class="st good">Conectado</span><button type="button" class="lk" data-rm="${ch}">Remover</button></div>`:`<div class="r"><b>#${ch}</b><input type="password" autocomplete="off" spellcheck="false" data-hk="${ch}" aria-label="Link do webhook de ${ch}" placeholder="Cole o link do webhook"${on?'':' disabled'}><span class="st" id="hkst_${ch}"></span></div>`).join('');
- $('hkwho').innerHTML=['',...PEOPLE].map(p=>`<option value="${p}"${p===S.get('who','')?' selected':''}>${p||'Sem assinatura'}</option>`).join('');
+ $('hkwho').innerHTML=['',...PEOPLE].map(p=>`<option value="${esc(p)}"${p===S.get('who','')?' selected':''}>${esc(p)||'Sem assinatura'}</option>`).join('');
 }
 const hookBusy=new Set();
 async function addHook(ch,raw){
@@ -826,10 +852,18 @@ async function addHook2(ch,url,st){
  $('hknote').textContent='#'+ch+' conectado.';
  http('PATCH',url,{name:'Compositor',avatar:hookIcon()});
 }
+function showTeam(){$('teamta').value=PEOPLE.join('\n');$('teamnote').textContent='';if(!$('team').open)$('team').showModal();$('teamta').focus()}
+function saveTeam(){
+ const raw=$('teamta').value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
+ if(raw.some(n=>!NAME_RE.test(n))){$('teamnote').textContent='Use só letras, números, espaço, ponto, hífen ou _ (até 24 caracteres por nome).';return}
+ const ok=cleanNames(raw);
+ if(new Set(raw.map(x=>x.toLowerCase())).size>PEOPLE_MAX){$('teamnote').textContent=`O limite é ${PEOPLE_MAX} nomes.`;return}
+ setPeople(ok);$('team').close();renderForm();update();setStatus(ok.length?'Nomes da equipe salvos.':'Lista de nomes vazia.',3000);
+}
 function showHooks(){renderHooks();$('hknote').textContent='';if(!$('hooks').open)$('hooks').showModal()}
 async function exportHooks(){
  if(!Object.keys(hooks).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
- const code='CMP1:'+b64(JSON.stringify({hooks,threads}));
+ const code='CMP1:'+b64(JSON.stringify({hooks,threads,people:PEOPLE}));
  $('hknote').textContent=await clip(code)?'Configuração copiada. Mande em privado pra equipe.':'Não deu pra copiar.';
 }
 function importHooks(txt){
@@ -842,6 +876,7 @@ function importHooks(txt){
   if(!Object.keys(h).length)throw 0;
   hooks={...hooks,...h};S.set('hooks',hooks);
   if(o.threads&&typeof o.threads==='object'){for(const[k,x]of Object.entries(o.threads))if(/^\d{5,25}$/.test(x))threads[String(k).slice(0,120)]=x;S.set('threads',threads)}
+  if(!PEOPLE.length&&Array.isArray(o.people)){setPeople(o.people);renderForm()}
   renderHooks();update();$('hknote').textContent=Object.keys(h).length+' canais conectados.';
  }catch(e){$('hknote').textContent='Essa configuração está quebrada. Peça de novo.'}
 }
@@ -912,9 +947,15 @@ async function initNative(n){
  const v=await n.version().catch(()=>'');
  const m=$('updmenu');m.hidden=false;m.textContent=v?`Procurar atualização (versão ${v})`:'Procurar atualização';
  n.update.on(showUpdate);
- n.ai.available().then(ok=>{if(!ok||AI.on)return;
-  AI.fn=async(turns,o)=>{const stop=()=>{n.ai.cancel().catch(()=>{})};if(o&&o.signal)o.signal.addEventListener('abort',stop,{once:true});const r=await n.ai.ask(turns);if(!r||!r.ok){const e=new Error('falhou');e.code=(r&&r.code)||'failed';throw e}return{text:r.text}};
-  AI.on=true;$('ai').hidden=false;renderGuide()}).catch(()=>{});
+ const showCl=st=>{const ok=!!(st&&st.found);$('clmenu').hidden=false;$('clmenu').textContent='Chat do Claude: '+(ok?'conectado':'não encontrado');$('clst').textContent=ok?'Conectado. O campo "Peça pro Claude" fica no topo do app.':'Não achei o Claude Code neste PC, por isso o campo do chat não aparece.';$('clhow').hidden=ok;
+  if(ok&&!AI.on){AI.fn=async(turns,o)=>{const stop=()=>{n.ai.cancel().catch(()=>{})};if(o&&o.signal)o.signal.addEventListener('abort',stop,{once:true});const r=await n.ai.ask(turns);if(!r||!r.ok){const e=new Error('falhou');e.code=(r&&r.code)||'failed';throw e}return{text:r.text}};AI.native=true;AI.on=true;$('ai').hidden=false;renderGuide()}
+  else if(!ok&&AI.native){AI.native=false;aiOff()}
+  return ok};
+ D.showCl=()=>{$('clnote').textContent='';if(!$('cl').open)$('cl').showModal()};
+ $('clok').addEventListener('click',()=>$('cl').close());
+ $('clre').addEventListener('click',async()=>{$('clnote').textContent='Procurando...';const ok=showCl(await n.ai.recheck().catch(()=>null));$('clnote').textContent=ok?'Achei. O chat já está no topo.':'Ainda não achei. Confira se o Claude Code está instalado e logado.'});
+ $('clpick').addEventListener('click',async()=>{$('clnote').textContent='';const r=await n.ai.pick().catch(()=>null);if(!r||r.cancelled)return;const ok=showCl(r);$('clnote').textContent=r.rejected?'Esse arquivo não respondeu como o Claude Code. Escolha o claude.exe.':ok?'Conectado por esse arquivo.':'Não consegui usar esse arquivo.'});
+ n.ai.status().then(showCl).catch(()=>{});
  $('updbtn').addEventListener('click',()=>{const a=$('updbtn').dataset.a;$('updbtn').disabled=true;(a==='download'?n.update.download():a==='install'?n.update.install():n.update.check()).then(u=>{if(u)showUpdate(u)}).catch(()=>{$('updbtn').disabled=false})});
  showUpdate(await n.update.state().catch(()=>null));
 }
@@ -970,12 +1011,14 @@ $('menu').addEventListener('click',async e=>{
  const a=e.target.closest('button')?.dataset.a;$('menu').hidden=true;
  if(a==='help')showHelp();
  else if(a==='hooks')showHooks();
+ else if(a==='team')showTeam();
  else if(a==='clear')clearFields();
  else if(a==='raw')toggleEdit(true);
  else if(a==='fix'){FIX.on=!FIX.on;S.set('fix',FIX.on);syncFixToggle();scheduleFix()}
  else if(a==='combo'){S.set('combo',!S.get('combo',true));syncCombo()}
  else if(a==='detect'){if(!D.full)setStatus('Instale o app e ative as permissões pra reconhecer o canal.',3000);else detect(true)}
  else if(a==='update'&&D.api&&D.api.native){setStatus('Procurando atualização...',8000);D.api.native.update.check().then(u=>{if(u&&(u.state==='none'||u.state==='unsupported'))setStatus(u.state==='none'?'Você já está na versão mais nova.':'Atualização automática só funciona no app instalado.',5000)}).catch(()=>{})}
+ else if(a==='claude'&&D.showCl)D.showCl();
  else if(a==='perms'&&D.api)D.api.permissions.manage().then(async()=>applyPerms(await D.api.permissions.state())).catch(()=>{});
 });
 $('setupbtn').addEventListener('click',async()=>{
@@ -996,6 +1039,8 @@ $('hooks').addEventListener('click',e=>{if(e.target===$('hooks'))$('hooks').clos
 $('hkrows').addEventListener('paste',e=>{const el=e.target;if(el.dataset.hk)setTimeout(()=>addHook(el.dataset.hk,el.value),0)});
 $('hkrows').addEventListener('change',e=>{const el=e.target;if(el.dataset.hk)addHook(el.dataset.hk,el.value)});
 $('hkwho').addEventListener('change',e=>S.set('who',e.target.value));
+$('teamok').addEventListener('click',saveTeam);$('teamta').addEventListener('input',()=>{$('teamnote').textContent=''});
+$('form').addEventListener('click',e=>{if(e.target.closest('[data-team]'))showTeam()});
 $('hkexp').addEventListener('click',exportHooks);
 $('hkcode').addEventListener('paste',e=>{const el=e.target;setTimeout(()=>importHooks(el.value),0)});
 $('hkcode').addEventListener('change',e=>{if(e.target.value)importHooks(e.target.value)});

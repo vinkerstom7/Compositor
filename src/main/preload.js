@@ -47,7 +47,9 @@ const desktop = {
     version: () => call('app:version'),
     http: (method, url, body, files) => call('net:http', method, url, body, files),
     ai: {
-      available: () => call('ai:available'),
+      status: () => call('ai:status'),
+      recheck: () => call('ai:recheck'),
+      pick: () => call('ai:pick'),
       ask: (turns) => call('ai:ask', turns),
       cancel: () => call('ai:cancel')
     },
