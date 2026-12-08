@@ -1,0 +1,74 @@
+name: Lançar versão
+
+on:
+  push:
+    branches: [main, master]
+    paths: [package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      number: ${{ steps.version.outputs.number }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Conferir versão
+        id: version
+        shell: bash
+        run: |
+          V=$(node -p "require('./package.json').version")
+          echo "number=$V" >> "$GITHUB_OUTPUT"
+          DRAFT=$(gh release view "v$V" --json isDraft --jq .isDraft 2>/dev/null || echo "none")
+          if [ "$DRAFT" = "false" ]; then
+            echo "Versão $V já foi lançada, nada a fazer."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            if [ "$DRAFT" = "true" ]; then gh release delete "v$V" --yes; fi
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Criar rascunho da versão
+        if: steps.version.outputs.new == 'true'
+        shell: bash
+        run: |
+          V="${{ steps.version.outputs.number }}"
+          gh release create "v$V" --draft --title "$V" --notes "Compositor $V" --target "$GITHUB_SHA"
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.new == 'true'
+    runs-on: windows-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Gerar instalador do Windows
+        run: npx electron-builder --win nsis --x64 --publish always
+
+  publish:
+    needs: [prepare, windows]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Publicar versão
+        run: gh release edit "v${{ needs.prepare.outputs.number }}" --draft=false --latest --repo "$GITHUB_REPOSITORY"

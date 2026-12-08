@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="pt-BR" spellcheck="true">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compositor de posts</title>
+<meta name="claude:search" content="Janela compacta para montar posts de Discord de uma equipe de addons de Minecraft. Reconhece o canal aberto, mostra campos do modelo daquele canal e cola a mensagem formatada no Discord. Visual escuro em cartão flutuante, parecido com um assistente de escrita ou um pop-up de atalho.">
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["shortcuts", "overlay", "full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE: assistente de escrita discreto, rápido, sem enfeite.
+   IDEA: um pop-up de atalho que abre em cima do chat, como o ChatTuner.
+   PICTURE: o próprio cartão: canal, campos, prévia e um botão grande de colar.
+   COLOUR and TYPE: grafite azulado, cartões internos um tom acima, azul como único acento; Inter.
+   LAYOUT: uma coluna de 440px; campos curtos lado a lado; a prévia rola por dentro. */
+:root{color-scheme:dark;--bg:#0f1218;--card:#161a22;--in:#1c212b;--in2:#222835;--line:#2a303c;--glow:#2f4f8f;--ink:#e9ecf2;--mute:#8b93a4;--acc:#2f6fde;--acc2:#3d7cf0;--ok:#3fae6a;--warn:#e0a03a}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 Inter,system-ui,'Segoe UI',Arial,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.stage{min-height:100%;display:grid;place-items:center;padding:24px 12px}
+.is-app .stage{padding:0;place-items:stretch}
+.pop{width:min(1120px,100%);background:var(--card);border:1px solid var(--glow);border-radius:18px;box-shadow:0 0 0 1px rgba(47,111,222,.15),0 20px 60px rgba(0,0,0,.5);padding:14px;display:flex;flex-direction:column;gap:10px}
+.is-app .pop{width:100%;min-height:100vh;border:0;border-radius:0;box-shadow:none}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2a303c;border-radius:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-button{display:none}
+.hd{display:flex;align-items:center;gap:10px}
+.is-app .hd{app-region:drag;-webkit-app-region:drag;user-select:none}
+.is-app .hd button{app-region:no-drag;-webkit-app-region:no-drag}
+.logo{width:30px;height:30px;flex:none}
+.hd .t{display:flex;flex-direction:column;line-height:1.2}
+.hd .t b{font-size:15px}
+.hd .t span{font-size:12px;color:var(--mute)}
+.hd .sp{flex:1}
+.ib{width:34px;height:34px;border:1px solid var(--line);background:var(--in);border-radius:10px;display:grid;place-items:center;cursor:pointer;color:var(--ink)}
+.ib:hover{background:var(--in2)}
+.ib.flat{border-color:transparent;background:transparent}
+.ib svg{width:16px;height:16px}
+.menu{position:absolute;right:0;top:40px;background:var(--in2);border:1px solid var(--line);border-radius:10px;padding:4px;z-index:5;min-width:190px;white-space:nowrap;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:8px 10px;border-radius:7px;cursor:pointer}
+.menu button:hover{background:var(--in)}
+</style>
+<style>
+.help{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:16px;padding:18px;width:min(400px,calc(100vw - 28px));max-height:calc(100vh - 28px);overflow:auto}
+.help::backdrop{background:rgba(6,8,12,.7)}
+.help h2{margin:0 0 2px;font-size:16px}
+.help .lead{margin:0 0 12px;color:var(--mute);font-size:13px}
+.help ol{margin:0;padding:0;list-style:none;counter-reset:s;display:grid;gap:10px}
+.help li{counter-increment:s;display:grid;grid-template-columns:24px minmax(0,1fr);gap:10px;font-size:13px;line-height:1.45}
+.help li::before{content:counter(s);width:24px;height:24px;border-radius:50%;background:var(--in);border:1px solid var(--line);display:grid;place-items:center;font-size:12px;font-weight:600;color:var(--acc2)}
+.help li b{display:block}
+.help li span{color:var(--mute)}
+.help dl{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;font-size:12.5px}
+.help dt{font-weight:600}.help dd{margin:0;color:var(--mute)}
+.help .ok{margin-top:16px;width:100%;border:0;background:var(--acc);color:#fff;border-radius:10px;min-height:40px;font-weight:600;cursor:pointer}
+.help .ok:hover{background:var(--acc2)}
+</style>
+<dialog class="help" id="help" aria-labelledby="helph">
+<h2 id="helph">Como usar</h2>
+<p class="lead">Você preenche campos simples e o Compositor monta a mensagem no padrão da equipe.</p>
+<ol id="helpsteps"></ol>
+<dl><dt>Título</dt><dd>Cola só o título do post.</dd><dt>Limpar</dt><dd>Apaga os campos. Dá pra desfazer.</dd><dt>Copiar</dt><dd>Só copia, pra você colar com Ctrl+V.</dd><dt>Esc</dt><dd>Esconde a janela. O que você escreveu fica salvo.</dd></dl>
+<button class="ok" id="helpok" type="button">Entendi</button>
+</dialog>
+<style>
+.hk{display:grid;gap:8px;margin:12px 0 0}
+.hk .r{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}
+.hk .r b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hk input,.help select,.help textarea{width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px}
+.hk input:focus,.help select:focus,.help textarea:focus{outline:none;border-color:var(--acc2)}
+.hk .st{font-size:12px;color:var(--mute);white-space:nowrap}
+.hk .st.good{color:var(--ok)}.hk .st.bad{color:var(--warn)}
+.hk .lk{background:none;border:0;color:var(--acc2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
+.help .sub2{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);display:grid;gap:8px;font-size:13px}
+.help .sub2 label{font-size:12px;color:var(--mute)}
+.help .row{display:flex;gap:8px;flex-wrap:wrap}
+.help .sec{flex:1;border:1px solid var(--line);background:var(--in);color:var(--ink);border-radius:10px;min-height:36px;padding:0 10px;font-weight:600;font-size:13px;cursor:pointer}
+.help .sec:hover{background:var(--in2)}
+.help .note{margin:10px 0 0;font-size:12px;color:var(--mute);min-height:16px}
+</style>
+<dialog class="help" id="hooks" aria-labelledby="hooksh">
+<h2 id="hooksh">Envio direto</h2>
+<p class="lead">Nesses canais o Compositor envia a mensagem sozinho, com o nome e o ícone dele, sem precisar colar.</p>
+<p class="lead" id="hkhow">No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.</p>
+<div class="hk" id="hkrows"></div>
+<div class="sub2"><label for="hkwho">Assinar como (aparece junto do nome Compositor)</label><select id="hkwho"></select></div>
+<div class="sub2"><span>Pra equipe não precisar colar link por link:</span><div class="row"><button class="sec" id="hkexp" type="button">Copiar configuração</button></div><input id="hkcode" type="password" autocomplete="off" spellcheck="false" aria-label="Configuração recebida" placeholder="Recebeu uma configuração? Cole aqui" style="width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px"><span style="font-size:12px;color:var(--mute)">Quem tiver essa configuração consegue postar nesses canais. Mande só pra equipe.</span></div>
+<p class="note" id="hknote" role="status"></p>
+<button class="ok" id="hkok" type="button">Pronto</button>
+</dialog>
+<main class="stage">
+<section class="pop" aria-label="Compositor de posts">
+<div class="hd">
+<svg class="logo" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#2f6fde"/><rect x="7" y="8" width="16" height="11" rx="3" fill="#fff"/><path d="M10 19v4l4-4z" fill="#fff"/><rect x="10" y="11" width="10" height="1.8" rx=".9" fill="#2f6fde"/><rect x="10" y="14.4" width="7" height="1.8" rx=".9" fill="#2f6fde"/></svg>
+<div class="t"><b>Compositor</b><span id="sub">Posts da equipe no Discord</span></div>
+<span class="sp"></span>
+<div style="position:relative"><button class="ib" id="more" type="button" aria-label="Mais opções" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
+<div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
+<button class="ib flat" id="hidewin" type="button" aria-label="Fechar" title="Fechar (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</div>
+
+<style>
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.pick{position:relative;background:var(--in);border:1px solid var(--line);border-radius:12px;padding:8px 32px 8px 40px;min-height:52px}
+.pick .ico{position:absolute;left:12px;top:50%;transform:translateY(-50%);width:18px;height:18px;color:var(--mute)}
+.pick small{display:block;font-size:11px;color:var(--mute)}
+.pick b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pick select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.pick .chev{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--mute)}
+.pick.det b{color:var(--ink)}
+.auto{font-size:10px;font-weight:600;color:var(--acc2);margin-left:6px}
+.setup{background:rgba(47,111,222,.12);border:1px solid var(--glow);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px}
+.setup p{margin:0;flex:1;color:var(--ink)}
+.setup .go{border:0;background:var(--acc);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer;min-height:32px}
+</style>
+<style>
+.ai{display:grid;gap:8px}
+.aibox{background:var(--in);border:1px solid var(--line);border-radius:12px;padding:10px 12px 8px;display:grid;gap:6px}
+.aibox>.lk{justify-self:end}
+.aimsgs{display:grid;gap:8px;max-height:210px;overflow:auto;padding:4px;margin:-4px}
+.aim{font-size:13px;line-height:1.45;white-space:pre-wrap;overflow-wrap:anywhere}
+.aim.u{justify-self:end;max-width:88%;background:var(--in2);border:1px solid var(--line);border-radius:12px 12px 3px 12px;padding:6px 10px}
+.aim.a{color:var(--ink)}
+.aim.a.wait{color:var(--mute)}
+.aim.e{color:var(--warn);font-size:12.5px}
+.aifill{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12px;color:var(--ok);font-weight:600}
+.ai .lk{white-space:nowrap;background:none;border:0;color:var(--mute);font:inherit;font-size:11.5px;font-weight:600;cursor:pointer;padding:0}
+.ai .lk:hover{color:var(--ink)}
+.aifill .lk{color:var(--acc2)}
+.aibar{position:relative;display:block}
+.aibar textarea{display:block;width:100%;resize:none;background:var(--in);border:1px solid var(--glow);border-radius:12px;padding:11px 48px 11px 14px;min-height:44px;max-height:120px;font-size:14px;line-height:1.4}
+.aibar textarea::placeholder{color:var(--mute)}
+.aibar textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
+.aibar button{position:absolute;right:7px;bottom:7px;width:30px;height:30px;border:0;background:var(--acc);color:#fff;border-radius:9px;display:grid;place-items:center;cursor:pointer;padding:0}
+.aibar button:hover{background:var(--acc2)}
+.aibar button svg{width:14px;height:14px}
+.aibar button .stop,.aibar button.busy .go{display:none}
+.aibar button.busy .stop{display:block}
+.aimsgs:empty{display:none}
+.hd{order:-2}.setup{order:-1}
+.setup .go:disabled{opacity:.5;cursor:default}
+.work,.colL,.colR{display:contents}
+@media (min-width:860px){
+ .work{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+ .colL,.colR{display:flex;flex-direction:column;gap:10px}
+ .aimsgs{max-height:26vh}
+ .is-app .pop{height:100vh;min-height:0;overflow:hidden}
+ .is-app .work{flex:1;min-height:0;align-items:stretch}
+ .is-app .colL,.is-app .colR{min-height:0;overflow:auto;padding:5px;margin:-5px}
+ .is-app .colR .prev{flex:1;min-height:140px;overflow:auto}
+ .is-app .colR .dock{position:static;margin:0;padding:0;box-shadow:none;background:none}
+}
+</style>
+<div class="ai" id="ai" hidden>
+<div class="aibox" id="aibox" hidden><div class="aimsgs" id="aimsgs" role="log" aria-live="polite" aria-label="Conversa com o Claude"></div><button type="button" class="lk" id="ainew">Limpar conversa</button></div>
+<form class="aibar" id="aiform"><textarea id="aiin" rows="1" aria-label="Pedido pro Claude" title="Cada pedido usa um pouco do seu plano do Claude. Preencher na mão não gasta." placeholder="Peça pro Claude: conte o que você fez e ele preenche os campos"></textarea><button id="aisend" type="submit" aria-label="Pedir" title="Pedir (Enter)"><svg class="go" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 13V3.5M4 7.5l4-4 4 4"/></svg><svg class="stop" viewBox="0 0 16 16" fill="currentColor"><rect x="4" y="4" width="8" height="8" rx="1.5"/></svg></button></form>
+</div>
+<div class="setup" id="upd" hidden><p id="updmsg"></p><button class="go" id="updbtn" type="button"></button></div>
+<div class="setup" id="setup" hidden><p id="setupmsg"></p><button class="go" id="setupbtn" type="button"></button></div>
+<div class="work"><div class="colL">
+<div class="row2">
+<label class="pick"><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M7 3L5 17M15 3l-2 14M3 7h14M2.5 13h14"/></svg><small>Canal <span class="auto" id="autotag" hidden>detectado</span></small><b id="chname"></b><select id="chsel" aria-label="Canal"></select><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6l4 4 4-4"/></svg></label>
+<div class="pick det"><svg class="ico" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5h14v9H8l-4 3v-3H3z"/></svg><small>Tipo</small><b id="kind"></b></div>
+</div>
+
+<style>
+.fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+.morebtn{grid-column:1/-1;justify-self:start;border:0;background:transparent;color:var(--acc2);font-weight:600;font-size:13px;cursor:pointer;padding:2px 0}
+.f{display:flex;flex-direction:column;gap:3px}
+.f.w{grid-column:1/-1}
+.f label{font-size:11px;font-weight:600;color:var(--mute)}
+.f label .req{color:var(--acc2)}
+.f input,.f select,.f textarea{background:var(--in);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:14px;min-height:36px;width:100%}
+.f textarea{resize:vertical;min-height:58px;line-height:1.4}
+.f input::placeholder,.f textarea::placeholder{color:#5f6778}
+.f.bad input,.f.bad textarea{border-color:var(--warn)}
+.f input:focus,.f select:focus,.f textarea:focus,.f.bad input:focus,.f.bad textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chips label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px;color:var(--ink);cursor:pointer;background:var(--in);font-weight:500}
+.chips input{width:auto;min-height:0;margin:0;accent-color:var(--acc)}
+.person{grid-column:1/-1;background:var(--in);border:1px solid var(--line);border-radius:10px;padding:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:6px}
+.person b{grid-column:1/-1;font-size:12px}
+.person .f input,.person .f textarea{background:var(--card)}
+.guide{background:var(--in);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.guide summary{cursor:pointer;font-size:13px;font-weight:600;padding:9px 0;list-style:none;display:flex;align-items:center;gap:8px}
+.guide summary::-webkit-details-marker{display:none}
+.guide summary::after{content:'';margin-left:auto;width:7px;height:7px;border-right:1.6px solid var(--mute);border-bottom:1.6px solid var(--mute);transform:rotate(45deg) translateY(-2px);transition:transform .15s}
+.guide[open]>summary::after{transform:rotate(-135deg) translateY(-2px)}
+.guide ul{margin:0 0 8px;padding-left:18px;color:var(--mute);font-size:12.5px;line-height:1.5}
+.gex{border-top:1px solid var(--line);padding:0 0 2px}
+.guide .gex summary{font-size:12px;font-weight:600;color:var(--acc2);padding:7px 0}
+.guide .gex summary::after{display:none}
+.gex[open]{padding-bottom:10px}
+.gex .md{font-size:12.5px;opacity:.9}
+</style>
+<details class="guide" id="guide"><summary>Como escrever aqui</summary><ul id="gtips"></ul><details class="gex" id="gexd"><summary>Ver exemplo pronto</summary><div class="ptitle" id="gtitle" hidden></div><div class="md" id="gex"></div></details></details>
+<form class="fields" id="form" autocomplete="off"></form>
+</div><div class="colR">
+
+<style>
+.prev{background:var(--in);border:1px solid var(--line);border-radius:12px;display:flex;flex-direction:column;min-height:96px}
+.prev .ph{display:flex;align-items:center;gap:8px;padding:8px 12px 0;font-size:13px;font-weight:600}
+.prev .ph svg{width:15px;height:15px;color:var(--mute)}
+.prev .ph .sp{flex:1}
+.fixst{font-size:11px;font-weight:600;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:1px 8px}
+.fixst:empty{display:none}
+.fixst.ok{color:var(--ok);border-color:rgba(63,174,106,.4)}
+.prev .ph button{border:0;background:transparent;color:var(--acc2);font-weight:600;cursor:pointer;padding:2px 4px;font-size:13px}
+.prev .bd{padding:6px 12px 10px}
+.ptitle{font-weight:700;font-size:14px;margin-bottom:4px;word-break:break-word}
+.ptags{display:flex;gap:5px;flex-wrap:wrap;align-items:center;margin-bottom:6px}
+.ptags::before{content:'Tag pra marcar:';font-size:11px;color:var(--mute)}
+.ptags span{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mute)}
+.md{font-size:13.5px;line-height:1.5;word-break:break-word}
+.md h2{font-size:16px;margin:0 0 4px}.md h3{font-size:14px;margin:0 0 3px}
+.md p{margin:0;min-height:1.4em}
+.md p:empty{min-height:.8em}
+.md ul,.md ol{margin:0;padding-left:20px}
+.md .subt{font-size:11px;color:var(--mute)}
+.empty{color:var(--mute);font-size:13px}
+.imgs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 10px;border-top:1px solid var(--line)}
+.imgs .im{position:relative;width:56px;height:56px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
+.imgs img{width:100%;height:100%;object-fit:cover;display:block}
+.imgs button{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.72);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
+.imgs button:hover{background:#000}
+body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
+.raw{width:100%;min-height:120px;background:transparent;border:0;resize:vertical;font:12.5px/1.5 ui-monospace,Consolas,monospace;padding:0}
+</style>
+<div class="prev">
+<div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h7"/></svg><span>Prévia</span><span class="fixst" id="fixst"></span><span class="sp"></span><button type="button" id="editbtn">Editar</button></div>
+<div class="bd"><div class="ptitle" id="ptitle" hidden></div><div class="ptags" id="ptags" hidden></div><div class="md" id="prev"></div><textarea class="raw" id="raw" hidden aria-label="Texto final"></textarea></div>
+<div class="imgs" id="imgs" hidden></div>
+</div>
+
+<style>
+.act{display:flex;gap:8px}
+.dock{display:flex;flex-direction:column;gap:10px}
+.is-app .dock{position:sticky;bottom:0;background:var(--card);padding:8px 0 12px;margin-bottom:-14px;box-shadow:0 -10px 16px var(--card)}
+.primary{flex:1;display:flex;align-items:center;gap:10px;border:0;background:var(--acc);color:#fff;border-radius:12px;padding:0 10px 0 14px;min-height:48px;font-weight:600;font-size:14px;cursor:pointer;text-align:left}
+.primary:hover{background:var(--acc2)}
+.primary:disabled{opacity:.45;cursor:not-allowed}
+.primary.done{background:var(--ok)}
+.primary svg{width:16px;height:16px;flex:none}
+.primary .lb{flex:1}
+.kbd{border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600}
+.act .ib{width:50px;height:48px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;font-weight:600;color:var(--mute);padding:0}
+.act .ib svg{width:15px;height:15px;color:var(--ink)}
+.act{gap:6px}
+.act .ib:disabled{opacity:.4;cursor:not-allowed}
+.ft{display:flex;justify-content:space-between;gap:8px;font-size:12px;color:var(--mute);border-top:1px solid var(--line);padding-top:8px}
+.ft .stl{display:flex;gap:8px;align-items:baseline;min-width:0}.ft #undo{background:none;border:0;padding:0;color:var(--acc2);font:inherit;font-weight:600;cursor:pointer;white-space:nowrap}.ft #undo:hover{text-decoration:underline}
+.ft .over{color:var(--warn);font-weight:600}
+@media (max-width:420px){.row2,.fields{grid-template-columns:minmax(0,1fr)}.person{grid-template-columns:minmax(0,1fr)}.f input,.f select,.f textarea{font-size:16px;min-height:44px}}
+</style>
+<div class="dock"><div class="act">
+<button class="primary" id="main" type="button"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5l3.2 3L13 4.5"/></svg><span class="lb" id="mainlb">Copiar mensagem</span><span class="kbd">Ctrl Enter</span></button>
+<button class="ib" id="ttl" type="button" title="Colar só o título do post" aria-label="Colar título" hidden><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 3.5h10M8 3.5V13"/></svg><span>Título</span></button>
+<button class="ib" id="img" type="button" title="Anexar imagem. Também dá pra colar com Ctrl+V ou arrastar pra cá" aria-label="Anexar imagem"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="3" width="11" height="10" rx="2"/><circle cx="6" cy="6.5" r="1.1"/><path d="M3 11.5l3.2-3 2.3 2 2-1.8 2.5 2.3"/></svg><span>Imagem</span></button><input type="file" id="imgfile" accept="image/png,image/jpeg,image/gif,image/webp" multiple hidden>
+<button class="ib" id="clr" type="button" title="Limpar campos" aria-label="Limpar campos"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5"/></svg><span>Limpar</span></button>
+<button class="ib" id="cpy" type="button" title="Só copiar, sem colar" aria-label="Só copiar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="5" y="5" width="8.5" height="8.5" rx="2"/><path d="M3 10.5V4a1.5 1.5 0 0 1 1.5-1.5H11"/></svg><span>Copiar</span></button>
+</div>
+<div class="ft"><span class="stl"><span id="status" role="status">Você confere e envia no Discord.</span><button type="button" id="undo" hidden>Desfazer</button></span><span id="count"></span></div></div>
+</div></div>
+</section>
+</main>
+
+<script>
+{
+const PEOPLE=['Vink','Robert','Gek'];
+const S={get(k,d){try{const v=localStorage.getItem('compositor.v1.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('compositor.v1.'+k,JSON.stringify(v))}catch(e){}}};
+const pad=n=>String(n).padStart(2,'0');
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())};
+const dparts=s=>{const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(s||'');return m?{y:m[1],m:m[2],d:m[3]}:null};
+const dShort=s=>{const p=dparts(s);return p?p.d+'/'+p.m:''};
+const dYY=s=>{const p=dparts(s);return p?p.d+'/'+p.m+'/'+p.y.slice(2):''};
+const dFull=s=>{const p=dparts(s);return p?p.d+'/'+p.m+'/'+p.y:''};
+const lines=s=>(s||'').split('\n').map(x=>x.trim().replace(/^[-*•]\s*/,'')).filter(Boolean);
+const bl=a=>a.map(x=>'- '+x).join('\n');
+const ver=s=>(s||'').trim().replace(/^v/i,'');
+const kv=(k,v)=>v&&String(v).trim()?`**${k}:** ${String(v).trim()}`:'';
+const sec=(k,a)=>a.length?`\n**${k}**\n${bl(a)}\n`:'';
+const join=parts=>parts.filter(Boolean).join('\n');
+
+const LOGNEW='Post novo do addon',QANEW='Addon novo em teste (post novo)';
+const T=[
+{id:'livre',label:'Mensagem livre',ch:'',kind:'Mensagem no canal',
+ f:[{k:'texto',l:'Mensagem',t:'area',w:1,req:1,big:1,ph:'Escreva normal. Linha começando com - vira lista, **texto** vira negrito.'},{k:'titulo',l:'Título do post (só em canal de fórum)',w:1,x:1,ph:'Deixe vazio em canal normal'}],
+ title:()=>'',tags:()=>[],body:v=>(v.texto||'').trim()},
+{id:'daily',label:'Daily',ch:'daily-notes',kind:'Mensagem no canal',
+ f:[{k:'assunto',l:'Assunto',req:1,ph:'Organização do Servidor'},{k:'data',l:'Data',t:'date',def:today,x:1}],daily:true,
+ title:()=>'',tags:()=>[],
+ body:v=>{const bs=PEOPLE.map(p=>{const it=lines(v['it_'+p]);if(!it.length)return'';const fr=(v['fr_'+p]||'').trim();return`**${p}${fr?' ['+fr+']':''}**\n${bl(it)}`}).filter(Boolean);
+  if(!bs.length&&!v.assunto)return'';
+  return[v.assunto?`## Daily ${v.assunto} ${dYY(v.data)}`:'','Planejamento atual:',...bs].filter(Boolean).join('\n\n')}},
+{id:'ideias',label:'Ideia',ch:'ideias',kind:'Post no fórum',forum:true,
+ f:[{k:'nome',l:'Nome provisório',req:1},{k:'tamanho',l:'Tamanho',t:'select',o:['pequeno','médio','grande']},{k:'ideia',l:'Ideia',w:1,req:1,ph:'O addon em uma frase'},{k:'vende',l:'Por que vende',w:1,x:1,ph:'O que chama atenção de uma equipe'},{k:'refs',l:'Referências',t:'list',w:1,x:1,ph:'Um link por linha'}],
+ title:v=>v.nome,tags:()=>['nova'],
+ body:v=>join([kv('Ideia',v.ideia),kv('Por que vende',v.vende),v.ideia?kv('Tamanho',v.tamanho):'',sec('Referências:',lines(v.refs))])},
+{id:'gd',label:'Game design',ch:'game-design',kind:'Post no fórum',forum:true,
+ f:[{k:'addon',l:'Nome do addon',req:1},{k:'prazo',l:'Prazo',t:'date'},{k:'resumo',l:'Resumo',t:'area',w:1,ph:'O addon em duas frases'},{k:'itens',l:'Itens',t:'list',x:1},{k:'mobs',l:'Mobs e bosses',t:'list',x:1},{k:'blocos',l:'Blocos',t:'list',x:1},{k:'mec',l:'Mecânicas',t:'list',x:1},{k:'arte',l:'Arte',t:'list',x:1,ph:'Modelos e texturas'},{k:'build',l:'Build',t:'list',x:1,ph:'Estruturas'},{k:'dev',l:'Dev',t:'list',w:1,x:1,ph:'Scripts e VFX'},{k:'alvo',l:'Equipe-alvo',w:1,x:1,ph:'Para quem vender'}],
+ title:v=>v.addon,tags:()=>['planejando'],
+ body:v=>{const c=[sec('Itens',lines(v.itens)),sec('Mobs e bosses',lines(v.mobs)),sec('Blocos',lines(v.blocos)),sec('Mecânicas',lines(v.mec))].filter(Boolean);
+  return join([v.addon?'## '+v.addon:'',kv('Resumo',v.resumo),c.length?'**Conteúdo**':'',...c,sec('Arte',lines(v.arte)),sec('Build',lines(v.build)),sec('Dev',lines(v.dev)),kv('Prazo',dShort(v.prazo)),kv('Equipe-alvo',v.alvo)])}},
+{id:'dem',label:'Demanda',ch:'demandas',kind:'Post no fórum',forum:true,
+ f:[{k:'addon',l:'Addon',req:1},{k:'tarefa',l:'Tarefa',req:1,ph:'Modelar Fire Golem'},{k:'resp',l:'Responsável',t:'person'},{k:'area',l:'Área',t:'select',o:['arte','build','dev']},{k:'oque',l:'O que fazer',t:'area',w:1,req:1},{k:'pronto',l:'Pronto quando',w:1,x:1,ph:'O que precisa estar funcionando'},{k:'prazo',l:'Prazo',t:'date',x:1},{k:'arq',l:'Arquivos',x:1,ph:'Link do GitHub ou Drive'}],
+ title:v=>v.addon&&v.tarefa?`${v.addon} — ${v.tarefa}`:'',tags:v=>['a fazer',v.area].filter(Boolean),
+ body:v=>join([kv('Addon',v.addon),kv('Responsável',v.resp?'@'+v.resp:''),kv('O que fazer',v.oque),kv('Pronto quando',v.pronto),kv('Prazo',dShort(v.prazo)),kv('Arquivos',v.arq)])},
+{id:'qareg',label:'QA registro',ch:'qa-registros',kind:v=>v.modo===QANEW?'Post no fórum':'Resposta no post',forum:true,reply:v=>v.modo!==QANEW,
+ f:[{k:'modo',l:'Onde vai',t:'select',w:1,o:['Registro de teste (resposta no post)',QANEW]},{k:'addon',l:'Addon',req:1},{k:'versao',l:'Versão',req:1,ph:'0.3.1'},{k:'testado',l:'O que foi testado',t:'list',w:1,ph:'Um teste por linha'},{k:'res',l:'Resultado',t:'select',o:['aprovado','bug']},{k:'data',l:'Data',t:'date',def:today},{k:'obs',l:'Detalhe do bug',t:'area',w:1,ph:'Só se deu bug: o que acontece e como reproduzir'},{k:'post',l:'Link do post do addon',w:1,x:1,ph:'Só pra envio direto num post criado na mão'}],
+ title:v=>v.modo===QANEW?(v.addon||''):'',tags:v=>v.modo===QANEW?['em teste']:[],
+ body:v=>{const ts=lines(v.testado),vv=v.versao?'v'+ver(v.versao):'';if(!v.addon)return'';
+  const reg=ts.map(x=>`${dShort(v.data)}${vv?' — '+vv:''} — ${x} — **${v.res}**`).join('\n'),obs=v.res==='bug'&&(v.obs||'').trim()?'\n\n**Bug:** '+v.obs.trim():'';
+  if(v.modo===QANEW)return join([`QA do **${v.addon}**${vv?', versão em teste '+vv:''}.`,'Registros de teste, bugs e conversa sobre o addon ficam aqui dentro.'])+(reg?'\n\n'+reg+obs:'');
+  return reg?reg+obs:''}},
+{id:'log',label:'Changelog',ch:'changelog',kind:v=>v.modo===LOGNEW?'Post no fórum':'Resposta no post',forum:true,reply:v=>v.modo!==LOGNEW,
+ f:[{k:'modo',l:'Onde vai',t:'select',w:1,o:['Nova versão (resposta no post)',LOGNEW]},{k:'addon',l:'Addon',req:1},{k:'versao',l:'Versão',req:1,ph:'1.2.0'},{k:'data',l:'Data',t:'date',def:today,x:1},{k:'add',l:'Adições',t:'list',w:1,ph:'Item (o que faz), um por linha'},{k:'fix',l:'Correções',t:'list'},{k:'mud',l:'Mudanças',t:'list'},{k:'rem',l:'Removido',t:'list',w:1,x:1},{k:'post',l:'Link do post do addon',w:1,x:1,ph:'Só pra envio direto de versão nova'}],
+ title:v=>v.modo===LOGNEW?(v.addon||''):'',tags:()=>[],
+ body:v=>join([v.addon&&v.versao?`## ${v.addon} v${ver(v.versao)} (${dFull(v.data)})`:'',sec('Adições',lines(v.add)),sec('Correções',lines(v.fix)),sec('Mudanças',lines(v.mud)),sec('Removido',lines(v.rem))])},
+{id:'eq',label:'Equipes',ch:'equipes',kind:'Mensagem no canal',
+ f:[{k:'titulo',l:'Título da lista',w:1,ph:'Opcional. Ex.: Publicadoras que aceitam equipes de fora'},{k:'lista',l:'Equipes',t:'area',w:1,req:1,big:1,ai:'uma equipe por bloco, blocos separados por uma linha em branco; primeira linha do bloco é o nome, depois um contato ou observação por linha',ph:'Uma equipe por bloco, com uma linha em branco entre elas.\n\nNome da equipe\nhttps://site-da-equipe.com\nhttps://x.com/equipe\ncontato@equipe.com\nObservação\n\nOutra equipe\nhttps://discord.gg/convite'}],
+ title:()=>'',tags:()=>[],
+ body:v=>{const bl=String(v.lista||'').replace(/\r/g,'').split(/\n\s*\n/).map(b=>b.split('\n').map(x=>x.trim()).filter(Boolean)).filter(b=>b.length);if(!bl.length)return'';
+  const item=x=>{const u=x.replace(/^[-*•]\s*/,'').replace(/^<|>$/g,''),m=/^(?:(x|twitter|discord|e-?mail|site|link)\s*:\s*)?<?(\S+?)>?$/i.exec(u);
+   if(m&&/^https?:\/\//i.test(m[2])){const h=m[2];if(/^https?:\/\/(?:www\.)?(?:discord\.gg\/|discord(?:app)?\.com\/invite\/)/i.test(h))return'- Discord: `'+h.replace(/^https?:\/\/(?:www\.)?/i,'').replace(/^discord(?:app)?\.com\/invite\//i,'discord.gg/')+'`';return`- ${/(?:^|\/\/)(?:www\.)?(?:x|twitter)\.com\//i.test(h)?'X':/discord\./i.test(h)?'Discord':'Site'}: <${h}>`}
+   if(m&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m[2]))return`- E-mail: ${m[2]}`;
+   return`- ${u}`};
+  const out=bl.map(b=>`**${b[0].replace(/^#+\s*|\*\*/g,'')}**${b.length>1?'\n'+b.slice(1).map(item).join('\n'):''}`);
+  return(v.titulo&&v.titulo.trim()?`## ${v.titulo.trim()}\n\n`:'')+out.join('\n\n')}},
+{id:'venda',label:'Venda',ch:'vendas',kind:'Post no fórum',forum:true,
+ f:[{k:'addon',l:'Addon',req:1},{k:'equipe',l:'Equipe',req:1},{k:'versao',l:'Versão',def:()=>'1.0.0',x:1},{k:'valor',l:'Valor',ph:'R$ 0,00'},{k:'div',l:'Divisão',x:1,ph:'R$ cada ou %'},{k:'pag',l:'Pagamento',x:1,ph:'Forma e data'},{k:'termo',l:'Termo assinado',t:'select',o:['não','sim']},{k:'status',l:'Status',t:'select',o:['aguardando pagamento','pago']},{k:'entrega',l:'Entrega',w:1,x:1,ph:'Link do post em entregas'}],
+ title:v=>v.addon&&v.equipe?`${v.addon} → ${v.equipe}`:'',tags:v=>[v.status].filter(Boolean),
+ body:v=>v.addon||v.equipe?join([kv('Addon e versão',[v.addon,v.versao?'v'+ver(v.versao):''].filter(Boolean).join(' ')),kv('Equipe',v.equipe),kv('Valor',v.valor),kv('Divisão',v.div),kv('Pagamento',v.pag),kv('Termo assinado',v.termo),kv('Entrega',v.entrega)]):''},
+{id:'ent',label:'Entrega',ch:'entregas',kind:'Post no fórum',forum:true,
+ f:[{k:'addon',l:'Addon',req:1},{k:'equipe',l:'Equipe',req:1},{k:'rel',l:'Release no GitHub',w:1,req:1,ph:'Link da release 1.0.0'},{k:'termo',l:'Termo assinado',w:1,x:1,ph:'Link do PDF'},{k:'obs',l:'Observações',t:'area',w:1,x:1}],
+ title:v=>v.addon&&v.equipe?`${v.addon} → ${v.equipe}`:'',tags:()=>['entregue'],
+ body:v=>join([kv('Addon',v.addon),kv('Equipe',v.equipe),kv('Release',v.rel),kv('Termo assinado',v.termo),kv('Observações',v.obs)])}
+];
+
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=S.get('tpl','daily');if(!T.find(t=>t.id===cur))cur='daily';
+const drafts=S.get('drafts',{});
+for(const id in drafts)delete drafts[id].__raw;
+let rawOverride=null,editing=false;
+const tpl=()=>T.find(t=>t.id===cur);
+const isReply=(t,v)=>typeof t.reply==='function'?t.reply(v):!!t.reply;
+const needsTitle=(t,v)=>!!t.forum&&!isReply(t,v);
+const kindOf=(t,v)=>typeof t.kind==='function'?t.kind(v):t.kind;
+const vals=()=>{const t=tpl();const d=drafts[t.id]||(drafts[t.id]={});for(const f of t.f){if(d[f.k]===undefined&&f.def)d[f.k]=f.def();if(d[f.k]===undefined&&f.t==='select')d[f.k]=f.o[0]}return d};
+const D={api:null,paste:false,combo:false,plat:''};
+
+function renderPicker(){
+ $('chsel').innerHTML=T.map(t=>`<option value="${t.id}"${t.id===cur?' selected':''}>${t.ch?t.label+' · #'+t.ch:t.label}</option>`).join('');
+ const t=tpl();$('chname').textContent=t.id==='livre'?(D.detCh?'#'+D.detCh:'Qualquer canal'):'#'+t.ch;$('kind').textContent=kindOf(t,vals());
+}
+function field(f,v){
+ const id='f_'+f.k,lab=`<label for="${id}">${esc(f.l)}${f.req?' <span class="req" aria-hidden="true">*</span>':''}</label>`,val=v[f.k]??'',ph=f.ph?` placeholder="${esc(f.ph)}"`:'';
+ let inp;
+ if(f.t==='select')inp=`<select id="${id}" data-k="${f.k}">${f.o.map(o=>`<option value="${esc(o)}"${o===val?' selected':''}>${o?esc(o):'—'}</option>`).join('')}</select>`;
+ else if(f.t==='person')inp=`<select id="${id}" data-k="${f.k}"><option value="">—</option>${PEOPLE.map(o=>`<option${o===val?' selected':''}>${o}</option>`).join('')}</select>`;
+ else if(f.t==='multi'){const a=Array.isArray(val)?val:[];return`<div class="f w"><label>${esc(f.l)}</label><div class="chips">${PEOPLE.map(p=>`<label><input type="checkbox" data-m="${f.k}" value="${p}"${a.includes(p)?' checked':''}>${p}</label>`).join('')}</div></div>`}
+ else if(f.t==='area'||f.t==='list')inp=`<textarea id="${id}" data-k="${f.k}" rows="${f.big?7:3}"${ph}>${esc(val)}</textarea>`;
+ else inp=`<input id="${id}" data-k="${f.k}" type="${f.t==='date'?'date':'text'}" value="${esc(val)}"${ph}>`;
+ return`<div class="f${f.w?' w':''}" data-f="${f.k}">${lab}${inp}</div>`;
+}
+const GUIDE={
+daily:{tips:['Uma daily por dia, no fim do dia.','Área do dia: uma palavra com o que você mais fez.','Cada tópico começa com o verbo: Fiz, Ajustei, Testei, Travado em.'],ex:()=>({assunto:'Organização do Servidor',data:today(),fr_Vink:'Organização',it_Vink:'Organizei o servidor em 5 categorias\nMontei o documento de padrões',fr_Gek:'Build',it_Gek:'Comecei a arena do boss'})},
+livre:{tips:['Comece pelo assunto em uma frase.','Linha começando com - vira lista.','Marque com @ quem precisa ver.'],ex:()=>({texto:'Subi a textura nova da espada.\n- Falta o brilho no fio\n- @Robert confere o tamanho'})},
+ideias:{tips:['Nome curto e provisório: dá pra mudar depois.','Ideia em uma frase: o que o jogador faz.','Por que vende: o que faz uma equipe querer comprar.'],ex:()=>({nome:'Dungeons e Bosses',tamanho:'grande',ideia:'Masmorras com um boss no fim de cada uma.',vende:'Aventura com boss é o que mais chama atenção no Marketplace.'})},
+gd:{tips:['Só para ideia já aprovada.','Resumo em duas frases.','Conteúdo separado por tipo, um item por linha.'],ex:()=>({addon:'DungeonsBosses',resumo:'Masmorras de 3 andares com um boss no fim.',mobs:'Fire Golem\nEsqueleto arqueiro',mec:'Chave que abre a sala do boss'})},
+dem:{tips:['Uma tarefa por post, pequena o bastante pra fechar em poucos dias.','Título: Addon — o que fazer.','Pronto quando: o que precisa estar funcionando pra fechar.'],ex:()=>({addon:'DungeonsBosses',tarefa:'Modelar Fire Golem',resp:'Robert',area:'arte',oque:'Modelo e textura do Fire Golem, com animação de ataque.',pronto:'Golem dentro do jogo, animado.'})},
+qareg:{tips:['Um post por addon em teste. Primeiro registro: escolha "Addon novo em teste".','Depois, cada teste é uma resposta dentro do post: uma linha por teste.','Deu bug: marque bug e descreva o que acontece. A conversa segue no post.'],ex:()=>({modo:vals().modo,addon:'DungeonsBosses',versao:'0.3.1',data:today(),testado:'Ataque do boss\nDrop da chave',res:'aprovado'})},
+log:{tips:['Primeira versão do addon: escolha "Post novo do addon". O título é só o nome do addon.','Versões seguintes: resposta dentro do post que já existe.','Cada item diz o que mudou pro jogador.'],ex:()=>({modo:vals().modo,addon:'DungeonsBosses',versao:'0.4.0',data:today(),add:'Fire Golem, boss do andar 3',fix:'Golem atravessando parede',mud:'Vida do boss de 300 para 450'})},
+eq:{tips:['Uma equipe por bloco, com uma linha em branco entre elas.','Primeira linha: o nome. Depois, um contato por linha: link, e-mail ou observação.','Lista longa é dividida sozinha em várias mensagens.'],ex:()=>({titulo:'Publicadoras',lista:'Equipe Exemplo\nhttps://equipe-exemplo.com\nhttps://x.com/equipeexemplo\ncontato@equipe-exemplo.com\n\nOutra Equipe\nhttps://discord.gg/convite'})},
+venda:{tips:['Só depois de fechar o valor.','Nada é entregue antes do pagamento e do termo assinado.'],ex:()=>({addon:'DungeonsBosses',equipe:'Equipe Exemplo',versao:'1.0.0',valor:'R$ [valor]',termo:'sim',status:'pago'})},
+ent:{tips:['Link da Release 1.0.0 no GitHub.','Termo assinado junto.'],ex:()=>({addon:'DungeonsBosses',equipe:'Equipe Exemplo',rel:'link da release',termo:'link do termo'})}
+};
+function renderGuide(){
+ const t=tpl(),g=GUIDE[t.id];$('guide').hidden=!g||AI.on;if(!g||AI.on)return;
+ $('gtips').innerHTML=g.tips.map(x=>`<li>${esc(x)}</li>`).join('');
+ const ex=g.ex(),tt=needsTitle(t,ex)?t.title(ex):'';
+ $('gtitle').hidden=!tt;$('gtitle').textContent=tt||'';
+ $('gex').innerHTML=mdHtml(t.body(ex).replace(/^\n+/,'').replace(/\n{3,}/g,'\n\n').trim());
+}
+function renderForm(){
+ const t=tpl(),v=vals();
+ renderGuide();
+ const xs=t.f.filter(f=>f.x),open=S.get('more',false);
+ let h=t.f.filter(f=>!f.x||open).map(f=>field(f,v)).join('');
+ if(xs.length)h+=`<button type="button" class="morebtn" id="morebtn">${open?'Menos campos':'Mais detalhes ('+xs.length+')'}</button>`;
+ if(t.daily)h+=PEOPLE.map(p=>`<div class="person"><b>${p}</b><div class="f"><label for="fr_${p}">Área do dia</label><input id="fr_${p}" data-k="fr_${p}" value="${esc(v['fr_'+p]||'')}" placeholder="Ex.: Organização"></div><div class="f"><label for="it_${p}">O que fez (um por linha)</label><textarea id="it_${p}" data-k="it_${p}" rows="3" placeholder="Ex.: Organizei o servidor&#10;Montei o documento de padrões">${esc(v['it_'+p]||'')}</textarea></div></div>`).join('');
+ $('form').innerHTML=h;growAll();
+}
+const grow=el=>{el.style.height='auto';el.style.height=Math.min(360,el.scrollHeight+2)+'px'};
+const growAll=()=>$('form').querySelectorAll('textarea').forEach(grow);
+function mdHtml(s){
+ const out=[];let list=null;
+ const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ const close=()=>{if(list){out.push(`</${list}>`);list=null}};
+ for(const ln of s.split('\n')){
+  let m;
+  if(m=/^- (.*)$/.exec(ln)){if(list!=='ul'){close();out.push('<ul>');list='ul'}out.push(`<li>${inl(m[1])}</li>`);continue}
+  if(m=/^\d+\. (.*)$/.exec(ln)){if(list!=='ol'){close();out.push('<ol>');list='ol'}out.push(`<li>${inl(m[1])}</li>`);continue}
+  close();
+  if(m=/^## (.*)$/.exec(ln))out.push(`<h2>${inl(m[1])}</h2>`);
+  else if(m=/^### (.*)$/.exec(ln))out.push(`<h3>${inl(m[1])}</h3>`);
+  else if(m=/^-# (.*)$/.exec(ln))out.push(`<p class="subt">${inl(m[1])}</p>`);
+  else out.push(`<p>${inl(ln)}</p>`);
+ }
+ close();return out.join('');
+}
+const missing=()=>{const t=tpl(),v=vals();return t.f.filter(f=>f.req&&!String(v[f.k]||'').trim()).map(f=>f.k)};
+const MAXLEN=1900;
+function partsOf(body){
+ if(!body)return[];if(body.length<=2000)return[body];
+ const out=[];let cur='';
+ const push=x=>{if(x.trim())out.push(x.trim())};
+ for(const blk of body.split('\n\n')){
+  if(blk.length>MAXLEN){push(cur);cur='';let acc='';
+   for(const ln of blk.split('\n')){let l=ln;while(l.length>MAXLEN){push(acc);acc='';push(l.slice(0,MAXLEN));l=l.slice(MAXLEN)}
+    if(acc.length+1+l.length>MAXLEN){push(acc);acc=l}else acc=acc?acc+'\n'+l:l}
+   cur=acc;continue}
+  if(cur&&cur.length+2+blk.length>MAXLEN){push(cur);cur=blk}else cur=cur?cur+'\n\n'+blk:blk}
+ push(cur);return out;
+}
+let partIdx=0;
+let imgs=[],imgSeq=0;
+const IMG_MAX=10,IMG_MB=10,IMG_OK=/^image\/(png|jpeg|gif|webp)$/;
+const plural=n=>n===1?'1 imagem':n+' imagens';
+const genBody=()=>tpl().body(vals()).replace(/^\n+/,'').replace(/\n{3,}/g,'\n\n').trim();
+const genTitle=()=>{const t=tpl(),v=vals();return needsTitle(t,v)?(t.title(v)||'').trim():''};
+const FIX={on:S.get('fix',true)};
+const WORDS=Object.fromEntries(('lanca:lança lancas:lanças nao:não entao:então sao:são estao:estão vao:vão tao:tão mao:mão maos:mãos chao:chão voce:você voces:vocês ja:já ate:até tambem:também alem:além porem:porém apos:após atras:atrás amanha:amanhã mes:mês tres:três proximo:próximo proxima:próxima proximos:próximos rapido:rápido rapida:rápida facil:fácil dificil:difícil possivel:possível impossivel:impossível nivel:nível niveis:níveis codigo:código codigos:códigos logica:lógica titulo:título titulos:títulos area:área areas:áreas pagina:página paginas:páginas inicio:início ultimo:último ultima:última otimo:ótimo otima:ótima unico:único unica:única musica:música video:vídeo videos:vídeos audio:áudio audios:áudios camera:câmera icone:ícone icones:ícones mecanica:mecânica mecanicas:mecânicas magica:mágica magico:mágico magicas:mágicas arvore:árvore arvores:árvores agua:água ceu:céu sabado:sábado terca:terça necessario:necessário necessaria:necessária varios:vários varias:várias serio:sério historia:história familia:família memoria:memória periodo:período publico:público grafico:gráfico graficos:gráficos tecnico:técnico pratico:prático basico:básico automatico:automático especifico:específico numero:número numeros:números minimo:mínimo maximo:máximo ruido:ruído ja:já la:lá so:só ai:aí sera:será esta:está estava:estava tera:terá ficara:ficará fara:fará podera:poderá dara:dará ira:irá daily:daily ingles:inglês portugues:português simbolo:símbolo simbolos:símbolos espirito:espírito critico:crítico util:útil uteis:úteis facilmente:facilmente boss:boss hp:hp ok:ok ta:tá tava:tava voce:você ce:cê pe:pé fe:fé').split(' ').map(x=>x.split(':')));
+delete WORDS.esta;
+const RULES=[[/([a-z]+)coes$/,'$1ções'],[/([a-z]+)cao$/,'$1ção'],[/([a-z]{2,})ao$/,'$1ão'],[/([a-z]{2,}[^c])oes$/,'$1ões'],[/([a-z]{3,})encia(s?)$/,'$1ência$2'],[/([a-z]{3,})ancia(s?)$/,'$1ância$2'],[/([a-z]{3,})ivel$/,'$1ível'],[/([a-z]{3,})aveis$/,'$1áveis'],[/([a-z]{3,})iveis$/,'$1íveis'],[/([a-z]{3,})avel$/,'$1ável']];
+function fixWord(w){
+ const lo=w.toLowerCase();if(/[^a-z]/.test(lo))return w;
+ let r=WORDS[lo];
+ if(!r)for(const[re,to]of RULES)if(re.test(lo)){r=lo.replace(re,to);break}
+ if(!r||r===lo)return w;
+ return w===w.toUpperCase()&&w.length>1?r.toUpperCase():w[0]===w[0].toUpperCase()?r[0].toUpperCase()+r.slice(1):r;
+}
+function fixLine(ln){
+ if(/^\*\*[^*]+\*\*$/.test(ln.trim()))return ln;
+ const m=/^(\s*(?:#{1,3} |-# |- |\d+\. )?)(.*)$/.exec(ln);let pre=m[1],body=m[2];
+ const parts=body.split(/(`[^`]*`|https?:\/\/\S+|<[^>]+>|\S+@\S+|@\S+|#\S+)/);
+ const cap=x=>x.replace(/([.!?] +)([a-zà-ÿ])/g,(m,a,c)=>a+c.toUpperCase());
+ body=parts.map((p,i)=>i%2?p:cap(p.replace(/(?<![\w@.])[A-Za-z]+(?![\w@])/g,fixWord).replace(/ {2,}/g,' ').replace(/ ([,.;:!?])/g,'$1'))).join('');
+ if(parts[0])body=body.replace(/^((?:\*\*)?)([a-zà-ÿ])/,(x,a,c)=>a+c.toUpperCase());
+ return pre+body;
+}
+const fixText=t=>FIX.on&&t?t.split('\n').map(fixLine).join('\n'):t;
+const finalBody=()=>rawOverride??fixText(genBody());
+const finalTitle=()=>fixText(genTitle());
+function fixState(){
+ const el=$('fixst');if(!el)return;
+ const b=genBody();const done=FIX.on&&rawOverride==null&&b&&fixText(b)!==b;
+ el.className='fixst'+(done?' ok':'');el.textContent=done?'Corrigido':'';
+}
+function scheduleFix(){}
+async function settleFix(){}
+function syncFixToggle(){$('fixtoggle').textContent='Correção automática: '+(FIX.on?'ligada':'desligada');update()}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let statusLock=0;
+function setStatus(msg,ms){$('status').textContent=msg;statusLock=ms?Date.now()+ms:0}
+function update(){
+ const t=tpl(),v=vals(),miss=missing();
+ document.querySelectorAll('.f[data-f]').forEach(el=>el.classList.toggle('bad',miss.includes(el.dataset.f)&&el.dataset.touched==='1'));
+ const title=finalTitle(),tg=t.tags(v),body=finalBody();
+ const nt=needsTitle(t,v),combo=nt&&D.combo;
+ $('ptitle').hidden=!nt;$('kind').textContent=kindOf(t,v);
+ $('ptitle').innerHTML=title?esc(title):'<span class="empty">Título aparece aqui</span>';
+ $('ptags').hidden=!tg.length;$('ptags').innerHTML=tg.map(x=>`<span>${esc(x)}</span>`).join('');
+ if(!editing)$('prev').innerHTML=body?mdHtml(body):'<span class="empty">A mensagem aparece aqui enquanto você preenche.</span>';
+ $('ttl').hidden=!nt;$('ttl').disabled=!title;
+ const ni=imgs.length,has=!!body||ni>0&&!nt;
+ $('main').disabled=!has||combo&&!title;$('cpy').disabled=!body;$('clr').disabled=!hasDraft()&&rawOverride==null&&!ni;
+ const tgt=sendTarget();
+ const ps=partsOf(body),np=ps.length;if(partIdx>=np)partIdx=0;const multi=np>1&&!nt;
+ $('mainlb').textContent=tgt?(np>1?`Enviar ${np} mensagens em #${tgt.ch}`:'Enviar em #'+tgt.ch):multi?`${D.paste?'Colar':'Copiar'} parte ${partIdx+1} de ${np}`:!D.paste?'Copiar mensagem':combo?'Colar post':'Colar no Discord';
+ if(tgt)$('main').disabled=!(body||ni)||nt&&(!title||!body);
+ const n=body.length,over=n>2000&&nt&&!tgt;$('count').textContent=[ni?plural(ni):'',!body?'':np>1?`${np} mensagens`:`${n}/2000`].filter(Boolean).join(' · ');$('count').className=over?'over':'';
+ fixState();
+ if(Date.now()>statusLock)$('status').textContent=over?'Passou de 2000 caracteres: o post de fórum precisa caber em uma mensagem pra colar.':np>1&&!tgt?'Texto longo: dividido em '+np+' mensagens. Cole uma de cada vez.':title.length>100?'Título passou de 100 caracteres: o Discord corta.':body&&miss.length?'Faltam campos com *.':tgt?'Envia direto no canal, como Compositor.':ni&&!(D.paste&&D.plat==='win32')?'As imagens não vão junto no copiar: anexe no Discord na mão.':combo?'No Discord: clique em Nova postagem e depois cole.':nt?'Cole o título e depois a mensagem.':isReply(t,v)?'No Discord: abra o post do addon e cole na resposta.':'Você confere e envia no Discord.';
+}
+const save=()=>S.set('drafts',drafts);
+let undoData=null,undoTimer=0;
+const hasDraft=()=>{const d=drafts[cur];if(!d)return false;const t=tpl();return Object.entries(d).some(([k,x])=>{const f=t.f.find(f=>f.k===k);if(f&&(f.t==='select'||f.def))return false;return Array.isArray(x)?x.length:String(x||'').trim()})};
+function hideUndo(){clearTimeout(undoTimer);undoData=null;$('undo').hidden=true}
+function clearFields(){
+ hideSent();
+ if(!hasDraft()&&rawOverride==null&&!imgs.length){setStatus('Já está tudo vazio.',2000);return}
+ if(editing)toggleEdit(false);
+ clearTimeout(undoTimer);undoData={id:cur,d:drafts[cur],raw:rawOverride,imgs};
+ delete drafts[cur];rawOverride=null;imgs=[];save();renderForm();renderImgs();update();
+ setStatus('Campos limpos.',8000);$('undo').hidden=false;undoTimer=setTimeout(hideUndo,8000);
+ const el=$('form').querySelector('input:not([type=date]),textarea');if(el)el.focus();
+}
+function undoClear(){
+ if(!undoData)return;const u=undoData;hideUndo();
+ drafts[u.id]=u.d;save();if(cur!==u.id)select(u.id,false);rawOverride=u.raw;imgs=u.imgs||[];renderForm();renderImgs();update();setStatus('Campos de volta.',2500);
+}
+function select(id,auto){
+ if(editing)toggleEdit(false);
+ rawOverride=null;partIdx=0;cur=id;S.set('tpl',id);$('autotag').hidden=!auto;renderPicker();renderForm();update();scheduleFix();
+}
+function toggleEdit(on){
+ editing=on;$('raw').hidden=!on;$('prev').hidden=on;$('editbtn').textContent=on?'Pronto':'Editar';
+ if(on){$('raw').value=finalBody();$('raw').focus()}else{update()}
+}
+async function clip(text){
+ try{await navigator.clipboard.writeText(text);return true}catch(e){
+  try{const ta=document.createElement('textarea');ta.value=text;ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.select();const ok=document.execCommand('copy');ta.remove();return ok}catch(e2){return false}
+ }
+}
+function flash(btn){btn.classList.add('done');setTimeout(()=>btn.classList.remove('done'),1200)}
+async function sendPaste(){
+ const cmd=D.plat==='win32'
+  ?`powershell -NoProfile -NonInteractive -Command "Add-Type -AssemblyName System.Windows.Forms; Start-Sleep -Milliseconds 120; [System.Windows.Forms.SendKeys]::SendWait('^v')"`
+  :D.plat==='darwin'?`osascript -e 'delay 0.12' -e 'tell application "System Events" to keystroke "v" using command down'`:'';
+ if(!cmd)throw new Error('ENOSYS');
+ const r=await D.api.childProcess.exec(cmd,{timeout:8000});
+ if(r.code!==0)throw new Error(r.stderr||'falhou');
+}
+async function pasteWithImgs(text){
+ const st=await stageImgs();
+ const ps=`Add-Type -AssemblyName System.Windows.Forms; $w=[System.Windows.Forms.SendKeys]; ${text?'$t=Get-Clipboard -Raw; ':''}Start-Sleep -Milliseconds 120; ${pasteFilesPs(st)}${text?"Set-Clipboard -Value $t; Start-Sleep -Milliseconds 80; $w::SendWait('^v'); ":''}'DONE'`;
+ const r=await D.api.childProcess.exec(`powershell -NoProfile -NonInteractive -STA -Command "${ps}"`,{timeout:20000});
+ if(r.code!==0||!/DONE/.test(r.stdout||''))throw new Error(r.stderr||'falhou');
+}
+async function deliver(text,what,withImgs){
+ const ni=withImgs?imgs.length:0;
+ if(!text&&!ni)return;
+ if(text&&!await clip(text)){setStatus('Não deu pra copiar. Use Editar e copie na mão.',4000);return}
+ if(!D.paste){flash($('main'));setStatus(`${what} copiado. Cole no Discord com Ctrl+V.${ni?' As imagens você anexa na mão.':''}`,ni?6000:3000);return}
+ if(ni&&D.plat==='win32'){
+  try{await D.api.window.hide();await sleep(150);await pasteWithImgs(text);setStatus(`${text?what+' e '+plural(ni)+' no Discord':plural(ni)+' no Discord'}. Confira e envie.`,6000)}
+  catch(e){if(text)await clip(text);setStatus('Não consegui colar as imagens sozinho. O texto está copiado: cole no Discord e anexe as imagens na mão.',9000);await D.api.window.show().catch(()=>{})}
+  return}
+ try{await D.api.window.hide();await sleep(150);await sendPaste();setStatus(`${what} ${/^T/.test(what)?'colado':'colada'}. Confira e envie no Discord.`,5000)}
+ catch(e){setStatus('Copiado, mas não colei sozinho. Volte no Discord e aperte Ctrl+V.',6000);await D.api.window.show().catch(()=>{})}
+}
+async function deliverPost(){
+ const t=tpl(),title=finalTitle(),body=finalBody();
+ if(!D.combo||!needsTitle(t,vals())||!title){const ps=partsOf(body);if(ps.length<2)return deliver(body,'Mensagem',true);const i=partIdx;await deliver(ps[i],`Parte ${i+1} de ${ps.length}`,i===0);partIdx=(i+1)%ps.length;update();return}
+ if(!body)return;
+ if(!await clip(title+'\n=====CMPSPLIT=====\n'+body)){setStatus('Não deu pra copiar. Use Editar e copie na mão.',4000);return}
+ let fp='';if(imgs.length){try{fp=pasteFilesPs(await stageImgs())}catch(e){}}
+ const ps=`Add-Type -AssemblyName System.Windows.Forms; $w=[System.Windows.Forms.SendKeys]; $p=(Get-Clipboard -Raw) -split '=====CMPSPLIT=====',2; if($p.Count -lt 2){exit 3}; $t=(Get-Process Discord -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowTitle} | Select-Object -First 1 -ExpandProperty MainWindowTitle); Start-Sleep -Milliseconds 120; if($t -match '#' -and $t -notmatch '${t.ch}'){${fp}Set-Clipboard -Value $p[1].Trim(); Start-Sleep -Milliseconds 80; $w::SendWait('^v'); 'ONLYBODY'} else {Set-Clipboard -Value $p[0].Trim(); Start-Sleep -Milliseconds 80; $w::SendWait('^v'); Start-Sleep -Milliseconds 250; $w::SendWait('{ENTER}'); Start-Sleep -Milliseconds 300; ${fp}Set-Clipboard -Value $p[1].Trim(); Start-Sleep -Milliseconds 80; $w::SendWait('^v'); 'BOTH'}`;
+ try{
+  await D.api.window.hide();await sleep(150);
+  const r=await D.api.childProcess.exec(`powershell -NoProfile -NonInteractive -STA -Command "${ps}"`,{timeout:20000});
+  if(r.code!==0)throw new Error(r.stderr||'falhou');
+  const tg=t.tags(vals());
+  if(/ONLYBODY/.test(r.stdout))setStatus(`O Discord não está em #${t.ch}: colei só a mensagem.`,8000);
+  else setStatus(`Título e mensagem colados.${tg.length?' Marque a tag "'+tg.join('", "')+'".':''} Confira e publique.`,8000);
+ }catch(e){await clip(body);setStatus('Não colei sozinho. A mensagem está copiada: aperte Ctrl+V no Discord.',7000);await D.api.window.show().catch(()=>{})}
+}
+const AI={fn:null,on:false,turns:[],busy:false,ctl:null,undo:null};
+function aiRules(){
+ const tp=T.map(t=>{const fs=t.f.map(f=>`${f.k} (${f.l}${f.req?', obrigatório':''}; ${f.t==='select'?'um de: '+f.o.filter(Boolean).join(' | '):f.t==='multi'?'lista de nomes entre '+PEOPLE.join(', '):f.t==='person'?'um de: '+PEOPLE.join(' | '):f.t==='date'?'data AAAA-MM-DD':f.t==='list'?'itens, um por linha':'texto'}${f.ai?'; '+f.ai:''})`);
+  if(t.daily)PEOPLE.forEach(p=>fs.push(`fr_${p} (área do dia de ${p}, uma ou duas palavras)`,`it_${p} (o que ${p} fez, um item por linha, começando com verbo)`));
+  return`- ${t.id}: ${t.label}${t.ch?' no canal #'+t.ch:' em qualquer canal'}. Campos: ${fs.join('; ')}`}).join('\n');
+ const t=tpl(),d=drafts[t.id]||{};
+ return`Você é o assistente do Compositor, um app que monta posts de Discord para uma equipe de addons de Minecraft Bedrock (${PEOPLE.join(', ')}). Quem fala com você é ${S.get('who','')||'alguém da equipe'}. Hoje é ${today()}.
+
+Seu trabalho: transformar o que a pessoa conta em um post no padrão da equipe, preenchendo os campos de UM dos modelos abaixo. O app formata e envia; você só escolhe o modelo e escreve os valores.
+
+Modelos:
+${tp}
+
+Regras:
+- Responda em português do Brasil, curto, sem emoji.
+- Escreva os valores com acentos e ortografia corretos, frases curtas e diretas.
+- Use só informação que a pessoa deu. Não invente versão, addon, teste, valor nem link. Se faltar um campo obrigatório, pergunte em uma frase em vez de preencher.
+- Campos de lista: um item por linha, sem hífen na frente.
+- Quando for preencher, escreva uma frase dizendo o que fez e termine a resposta com um bloco assim, e nada depois dele:
+\`\`\`post
+{"tpl":"id do modelo","fields":{"campo":"valor"}}
+\`\`\`
+- Para ajustar um post já preenchido, mande o bloco de novo com todos os campos.
+- Se a pessoa só fizer uma pergunta, responda sem o bloco.
+
+Modelo aberto agora: ${t.id}. Campos já preenchidos: ${JSON.stringify(d).slice(0,3000)}`;
+}
+const aiSplit=txt=>{const m=/\`\`\`(?:post|json)?\s*(\{[\s\S]*\})\s*(?:\`\`\`|$)/.exec(txt);const i=txt.indexOf('\`\`\`');return{text:(i<0?txt:txt.slice(0,i)).trim(),json:m?m[1]:''}};
+function aiApply(raw){
+ let o;try{o=JSON.parse(raw)}catch(e){return null}
+ const t=T.find(x=>x.id===o.tpl);if(!t||!o.fields||typeof o.fields!=='object')return null;
+ const d={};
+ for(const f of t.f){
+  let x=o.fields[f.k];if(x==null)continue;
+  if(f.t==='multi'){x=(Array.isArray(x)?x:String(x).split(/[,\n]/)).map(y=>String(y).trim()).filter(y=>PEOPLE.includes(y));if(x.length)d[f.k]=x;continue}
+  if(Array.isArray(x))x=x.join('\n');
+  x=String(x).slice(0,4000);
+  if(f.t==='select'){if(f.o.includes(x))d[f.k]=x;continue}
+  if(f.t==='person'){if(PEOPLE.includes(x))d[f.k]=x;continue}
+  if(f.t==='date'){if(/^\d{4}-\d{2}-\d{2}$/.test(x))d[f.k]=x;continue}
+  if(f.t==='list')x=x.split('\n').map(y=>y.replace(/^\s*[-*•]\s*/,'')).join('\n');
+  d[f.k]=x;
+ }
+ if(t.daily)for(const p of PEOPLE)for(const k of['fr_'+p,'it_'+p]){let x=o.fields[k];if(x==null)continue;if(Array.isArray(x))x=x.join('\n');d[k]=String(x).slice(0,2000).split('\n').map(y=>y.replace(/^\s*[-*•]\s*/,'')).join('\n')}
+ if(!Object.keys(d).length)return null;
+ AI.undo={id:t.id,d:drafts[t.id],cur};
+ drafts[t.id]=d;save();hideUndo();
+ if(t.f.some(f=>f.x&&d[f.k]))S.set('more',true);
+ select(t.id,cur===t.id&&!$('autotag').hidden);
+ return t;
+}
+function aiUndo(){
+ const u=AI.undo;if(!u)return;AI.undo=null;
+ if(u.d)drafts[u.id]=u.d;else delete drafts[u.id];save();select(u.cur,false);setStatus('Voltei como estava antes.',3000);
+ document.querySelectorAll('.aifill .lk').forEach(b=>b.remove());
+}
+function aiMsg(cls,text){const el=document.createElement('div');el.className='aim '+cls;el.textContent=text;$('aimsgs').appendChild(el);$('aibox').hidden=false;$('aimsgs').scrollTop=1e6;return el}
+const aiErr=e=>e.code==='rate_limited'?(e.reason==='usage_limit'?'Seu limite de uso do Claude acabou por agora. Dá pra preencher os campos na mão.':'Muitos pedidos seguidos. Espere um pouco e tente de novo.'):e.code==='session_expired'?'Sua sessão do Claude expirou. Entre de novo no app do Claude.':e.code==='refused'?'O Claude não respondeu a esse pedido. Tente escrever de outro jeito.':e.code==='prompt_too_large'?'Ficou grande demais. Limpe a conversa e mande um pedido menor.':'Não consegui falar com o Claude agora. Tente de novo.';
+function aiOff(){AI.on=false;$('ai').hidden=true;renderGuide()}
+async function aiSend(text){
+ text=String(text||'').trim();
+ if(!text||!AI.fn)return;
+ if(AI.busy){AI.ctl&&AI.ctl.abort();return}
+ AI.busy=true;AI.ctl=new AbortController();$('aisend').classList.add('busy');$('aisend').setAttribute('aria-label','Parar');$('aiin').value='';aiGrow();
+ aiMsg('u',text);AI.turns.push({role:'user',content:text});
+ const el=aiMsg('a wait','Pensando...');let failed=false;
+ try{
+  const r=await AI.fn([{role:'user',content:aiRules()},...AI.turns.slice(-8)],{cache:false,modelTier:'quick',signal:AI.ctl.signal,onText:({text})=>{el.className='aim a';el.textContent=aiSplit(text).text||'Preenchendo...';$('aimsgs').scrollTop=1e6}});
+  AI.turns.push({role:'assistant',content:r.text});
+  const sp=aiSplit(r.text);el.className='aim a';el.textContent=sp.text||'Pronto.';
+  if(sp.json){
+   const t=aiApply(sp.json);
+   const f=document.createElement('div');f.className='aifill';
+   if(t){f.textContent=`Preenchido: ${t.label}${t.ch?' · #'+t.ch:''}. Confira a prévia e envie.`;const b=document.createElement('button');b.type='button';b.className='lk';b.textContent='Desfazer';b.onclick=aiUndo;f.appendChild(b)}
+   else{f.style.color='var(--warn)';f.textContent='Não consegui encaixar a resposta nos campos. Peça de novo com mais detalhe.'}
+   $('aimsgs').appendChild(f);$('aimsgs').scrollTop=1e6;
+  }
+  if(r.truncated)aiMsg('e','A resposta foi cortada. Peça uma coisa de cada vez.');
+ }catch(e){
+  failed=true;
+  if(AI.turns.length&&AI.turns[AI.turns.length-1].role==='user')AI.turns.pop();
+  if(['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'].includes(e&&e.code)){aiOff();setStatus('Claude indisponível aqui. Preencha os campos na mão.',6000)}
+  else if(e&&e.code==='cancelled'){el.className='aim e';el.textContent='Parado.'}
+  else{el.className='aim e';el.textContent=aiErr(e||{})}
+ }
+ AI.busy=false;AI.ctl=null;$('aisend').classList.remove('busy');$('aisend').setAttribute('aria-label','Pedir');
+ if(failed&&!$('aiin').value)$('aiin').value=text;
+ aiGrow();
+}
+function aiGrow(){const el=$('aiin');el.style.height='auto';el.style.height=Math.min(120,el.scrollHeight+2)+'px'}
+async function initAI(){
+ if(!window.claude||typeof window.claude.use!=='function')return;
+ let fn=null;try{fn=await window.claude.use('sample')}catch(e){}
+ if(!fn)return;
+ AI.fn=fn;AI.on=true;$('ai').hidden=false;renderGuide();
+}
+function showHelp(){
+ const app=!!D.api,st=app?[
+  ['Abra o canal no Discord','Em fórum, clique em Nova postagem antes.'],
+  ['Aperte Ctrl + Shift + Espaço','O Compositor abre por cima, já no canal certo.'],
+  D.api.native?['Preencha os campos','Escolha o canal e escreva o que fez. A prévia mostra como vai ficar no Discord.']:['Conte pro Claude ou preencha os campos','No topo, escreva o que você fez e o Claude preenche no padrão. Ou preencha na mão, sem gastar seu plano.'],
+  ['Confira a prévia e aperte Ctrl + Enter','Ele envia ou cola no Discord, conforme o canal.']
+ ]:[
+  ['Instale como app','No menu de três pontinhos, em Instalar como app. Assim ele abre com atalho por cima do Discord e cola sozinho.'],
+  ['Escolha o canal','No app instalado ele reconhece o canal sozinho.'],
+  ['Preencha os campos','Pode escrever sem acento: a prévia mostra corrigido.'],
+  ['Copie e cole no Discord','Sem instalar, ele copia e você cola com Ctrl+V.']
+ ];
+ $('helpsteps').innerHTML=st.map(([a,b])=>`<li><div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join('');
+ if(!$('help').open)$('help').showModal();
+}
+const HOOK_CH=['avisos','daily-notes','ideias','referencias','game-design','qa-registros','changelog','equipes'];
+const HOOK_RE=/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d{5,25}\/[A-Za-z0-9_-]{20,120}$/;
+let hooks=S.get('hooks',{}),threads=S.get('threads',{}),lastSent=null,sentTimer=0;
+const b64=str=>{const u=new TextEncoder().encode(str);let o='';for(let i=0;i<u.length;i+=0x8000)o+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(o)};
+const unb64=str=>new TextDecoder().decode(Uint8Array.from(atob(str),c=>c.charCodeAt(0)));
+const canSend=()=>!!D.api&&D.full&&(D.plat==='win32'||!!D.api.native);
+async function http(method,url,body){
+ if(D.api.native)return D.api.native.http(method,url,body||null,null).catch(()=>({ok:false,code:0}));
+ const data=body?` -ContentType 'application/json; charset=utf-8' -Body ([Convert]::FromBase64String('${b64(JSON.stringify(body))}'))`:'';
+ const cmd=`powershell -NoProfile -NonInteractive -Command "$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ $r=Invoke-WebRequest -UseBasicParsing -Uri '${url}' -Method ${method}${data}; $j=$null; if($r.Content){$j=$r.Content|ConvertFrom-Json}; 'OK '+$j.id+' '+$j.channel_id } catch { $c=0; if($_.Exception.Response){$c=[int]$_.Exception.Response.StatusCode}; 'ERR '+$c }"`;
+ if(cmd.length>7800)return{ok:false,code:413};
+ try{
+  const r=await D.api.childProcess.exec(cmd,{timeout:20000});
+  const m=/(OK|ERR) ?(\S*) ?(\S*)/.exec(r.stdout||'');
+  if(!m)return{ok:false,code:0};
+  return m[1]==='OK'?{ok:true,id:m[2],cid:m[3]}:{ok:false,code:+m[2]||0};
+ }catch(e){return{ok:false,code:0}}
+}
+function renderImgs(){
+ const el=$('imgs');el.hidden=!imgs.length;el.textContent='';
+ imgs.forEach(m=>{const d=document.createElement('div');d.className='im';d.title=m.name;const i=document.createElement('img');i.src=m.url;i.alt=m.name;const b=document.createElement('button');b.type='button';b.textContent='×';b.setAttribute('aria-label','Remover '+m.name);b.addEventListener('click',()=>{imgs=imgs.filter(x=>x!==m);renderImgs();update()});d.append(i,b);el.append(d)});
+}
+function addImages(files){
+ const list=[...files||[]];if(!list.length)return false;
+ let bad=0,big=0,full=0;
+ for(const f of list){
+  if(!IMG_OK.test(f.type)){bad++;continue}
+  if(f.size>IMG_MB*1048576){big++;continue}
+  if(imgs.length>=IMG_MAX){full++;continue}
+  const ext={'image/png':'png','image/jpeg':'jpg','image/gif':'gif','image/webp':'webp'}[f.type];
+  const base=String(f.name||'').replace(/\.[^.]*$/,'').normalize('NFD').replace(/[^A-Za-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);
+  imgs.push({file:f,type:f.type,name:(base&&base!=='image'?base:'imagem-'+(++imgSeq))+'.'+ext,url:URL.createObjectURL(f)});
+ }
+ hideSent();renderImgs();update();
+ const msg=[big?`Imagem acima de ${IMG_MB} MB não entra.`:'',full?`O limite é ${IMG_MAX} imagens por mensagem.`:'',bad?'Só entra PNG, JPG, GIF ou WEBP.':''].filter(Boolean).join(' ');
+ if(msg)setStatus(msg,6000);
+ return true;
+}
+const psq=x=>String(x).replace(/'/g,"''");
+const toB64=f=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
+async function cleanStaged(){
+ const old=S.get('tmp',[]);if(!old.length||!D.api||!D.api.fs)return;
+ S.set('tmp',[]);for(const p of old)await D.api.fs.rm(p,{force:true}).catch(()=>{});
+}
+async function stageImgs(){
+ await cleanStaged();
+ const dir=String(await D.api.os.tmpdir()).replace(/[\\/]+$/,''),sep=D.plat==='win32'?'\\':'/',stamp=Date.now(),out=[];
+ for(let i=0;i<imgs.length;i++){const m=imgs[i],path=`${dir}${sep}compositor-${stamp}-${i}-${m.name}`;await D.api.fs.writeFile(path,await toB64(m.file),'base64');out.push({path,name:m.name,type:m.type});S.set('tmp',out.map(x=>x.path))}
+ return out;
+}
+const pasteFilesPs=files=>`$fl=New-Object System.Collections.Specialized.StringCollection; ${files.map(f=>`[void]$fl.Add('${psq(f.path)}'); `).join('')}[System.Windows.Forms.Clipboard]::SetFileDropList($fl); Start-Sleep -Milliseconds 150; $w::SendWait('^v'); Start-Sleep -Milliseconds 900; `;
+async function httpFiles(url,body,files){
+ const parts=files.map((f,i)=>`$b=[IO.File]::ReadAllBytes('${psq(f.path)}'); $f=New-Object System.Net.Http.ByteArrayContent -ArgumentList @(,$b); $f.Headers.ContentType=[System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('${f.type}'); $d=New-Object System.Net.Http.Headers.ContentDispositionHeaderValue('form-data'); $d.Name=$q+'files[${i}]'+$q; $d.FileName=$q+'${f.name}'+$q; $f.Headers.ContentDisposition=$d; $m.Add($f); `).join('');
+ const cmd=`powershell -NoProfile -NonInteractive -Command "$ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; try{ Add-Type -AssemblyName System.Net.Http; $q=[string][char]34; $c=New-Object System.Net.Http.HttpClient; $c.Timeout=[TimeSpan]::FromSeconds(90); $m=New-Object System.Net.Http.MultipartFormDataContent; $m.Add((New-Object System.Net.Http.StringContent([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('${b64(JSON.stringify(body))}')),[Text.Encoding]::UTF8,'application/json')),'payload_json'); ${parts}$r=$c.PostAsync('${url}',$m).Result; $s=$r.Content.ReadAsStringAsync().Result; if($r.IsSuccessStatusCode){ $j=$s|ConvertFrom-Json; 'OK '+$j.id+' '+$j.channel_id } else { 'ERR '+[int]$r.StatusCode } } catch { 'ERR 0' }"`;
+ if(cmd.length>7800)return{ok:false,code:413};
+ try{
+  const r=await D.api.childProcess.exec(cmd,{timeout:100000});
+  const m=/(OK|ERR) ?(\S*) ?(\S*)/.exec(r.stdout||'');
+  if(!m)return{ok:false,code:0};
+  return m[1]==='OK'?{ok:true,id:m[2],cid:m[3]}:{ok:false,code:+m[2]||0};
+ }catch(e){return{ok:false,code:0}}
+}
+const httpErr=c=>c===404||c===401?'Esse webhook não existe mais. Cadastre o link de novo em Envio direto.':c===429?'O Discord pediu pra esperar um pouco. Tente de novo em alguns segundos.':c===413?'Grande demais pro envio direto: o Discord aceita até 10 MB por imagem. Diminua ou use Copiar.':c===400?'O Discord recusou a mensagem. Confira título e texto.':'Não consegui falar com o Discord. Confira a internet.';
+function hookIcon(){
+ const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
+ g.fillStyle='#2f6fde';g.fillRect(0,0,128,128);
+ g.fillStyle='#ffffff';g.beginPath();g.roundRect(28,32,72,48,11);g.fill();
+ g.beginPath();g.moveTo(42,78);g.lineTo(42,99);g.lineTo(61,79);g.closePath();g.fill();
+ g.fillStyle='#2f6fde';[[41,46,46],[41,61,31]].forEach(([x,y,w])=>{g.beginPath();g.roundRect(x,y,w,8,4);g.fill()});
+ return c.toDataURL('image/png');
+}
+const sendName=()=>{const w=S.get('who','');return w?'Compositor · '+w:'Compositor'};
+function sendTarget(){
+ if(!canSend()||!S.get('send',true))return null;
+ const t=tpl(),ch=t.id==='livre'?D.detCh:t.ch;
+ return ch&&hooks[ch]&&HOOK_RE.test(hooks[ch].url)?{ch,url:hooks[ch].url}:null;
+}
+const threadKey=(ch,addon)=>ch+'|'+String(addon||'').trim().toLowerCase();
+function replyThread(t,v){
+ const m=/channels\/\d+\/(\d{5,25})/.exec(v.post||'')||/^\s*(\d{15,25})\s*$/.exec(v.post||'');
+ return m?m[1]:threads[threadKey(t.ch,v.addon)]||'';
+}
+function hideSent(){clearTimeout(sentTimer);lastSent=null;$('undo').hidden=true;$('undo').textContent='Desfazer'}
+async function sendDirect(tg){
+ const t=tpl(),v=vals(),body=finalBody(),title=finalTitle();
+ if(!body&&!imgs.length)return;
+ const ps=body?partsOf(body):[''];
+ const flat=t.id==='eq'?{flags:4}:{};const payload={content:ps[0],username:sendName(),...flat};let url=tg.url+'?wait=true',thread='';
+ if(t.id==='livre'&&(v.titulo||'').trim())payload.thread_name=fixText(v.titulo.trim()).slice(0,100);
+ if(t.forum){
+  if(isReply(t,v)){
+   thread=replyThread(t,v);
+   if(!thread){setStatus('Pra enviar direto, cole o link do post do addon em Mais detalhes. Ou use Copiar.',9000);if(!S.get('more',false)){S.set('more',true);renderForm();update()}return}
+   url+='&thread_id='+thread;
+  }else{
+   if(!title){setStatus('Falta o título do post.',4000);return}
+   payload.thread_name=title.slice(0,100);
+  }
+ }
+ $('main').disabled=true;setStatus(imgs.length?`Enviando com ${plural(imgs.length)}...`:'Enviando...',100000);
+ let r;
+ if(imgs.length&&D.api.native){let fl=null;try{fl=await Promise.all(imgs.map(async m=>({name:m.name,type:m.type,data:await toB64(m.file)})))}catch(e){}
+  if(!fl){setStatus('Não consegui ler as imagens. Tente de novo.',8000);update();return}
+  r=await D.api.native.http('POST',url,payload,fl).catch(()=>({ok:false,code:0}))}
+ else if(imgs.length){let st=null;try{st=await stageImgs()}catch(e){}
+  if(!st){setStatus('Não consegui preparar as imagens pra enviar. Tente de novo.',8000);update();return}
+  r=await httpFiles(url,payload,st);await cleanStaged()}
+ else r=await http('POST',url,payload);
+ if(!r.ok){setStatus(r.code===400&&t.id==='livre'?(payload.thread_name?'O Discord recusou. Se o canal não for fórum, apague o Título em Mais detalhes.':'O Discord recusou. Se o canal for fórum, preencha o Título em Mais detalhes.'):httpErr(r.code),10000);if(r.code===400&&t.id==='livre'&&!S.get('more',false)){S.set('more',true);renderForm()}update();return}
+ if(t.forum&&!isReply(t,v)&&r.cid){threads[threadKey(t.ch,v.addon||title)]=r.cid;S.set('threads',threads)}
+ const sent=[{id:r.id,thread}];let failed=0;
+ if(ps.length>1){const th=payload.thread_name?r.cid:thread;
+  for(let i=1;i<ps.length;i++){setStatus(`Enviando ${i+1} de ${ps.length}...`,20000);await sleep(700);
+   let rr=await http('POST',tg.url+'?wait=true'+(th?'&thread_id='+th:''),{content:ps[i],username:sendName(),...flat});
+   if(!rr.ok&&rr.code===429){await sleep(3000);rr=await http('POST',tg.url+'?wait=true'+(th?'&thread_id='+th:''),{content:ps[i],username:sendName(),...flat})}
+   if(!rr.ok){failed=i;break}
+   sent.push({id:rr.id,thread:th})}}
+ flash($('main'));hideUndo();
+ const tags=t.tags(v);
+ if(failed){setStatus(`Parei na mensagem ${failed+1} de ${ps.length}: ${httpErr(0)} As ${failed} primeiras foram enviadas.`,15000);update();return}
+ setStatus(`${ps.length>1?ps.length+' mensagens enviadas':'Enviado'} em #${tg.ch}${imgs.length?', com '+plural(imgs.length):''}.${payload.thread_name&&tags.length?' Marque a tag "'+tags.join('", "')+'" no post.':''}`,12000);
+ if(!payload.thread_name&&r.id){lastSent={url:tg.url,list:sent};$('undo').textContent='Apagar envio';$('undo').hidden=false;clearTimeout(sentTimer);sentTimer=setTimeout(hideSent,12000)}
+ update();
+}
+async function unsend(){
+ const l=lastSent;if(!l)return;hideSent();setStatus('Apagando...',15000);
+ let ok=0;for(const m of l.list){const r=await http('DELETE',`${l.url}/messages/${m.id}${m.thread?'?thread_id='+m.thread:''}`);if(r.ok)ok++;if(l.list.length>1)await sleep(400)}
+ setStatus(ok===l.list.length?(ok>1?ok+' mensagens apagadas do Discord.':'Mensagem apagada do Discord.'):'Não consegui apagar tudo. Confira direto no Discord.',6000);
+}
+function renderHooks(){
+ const on=canSend();
+ $('hkhow').textContent=on?'No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.':'O envio direto funciona no app instalado no Windows, com as permissões ativadas. Sem isso o Compositor continua copiando e colando.';
+ $('hkrows').innerHTML=HOOK_CH.map(ch=>hooks[ch]?`<div class="r"><b>#${ch}</b><span class="st good">Conectado</span><button type="button" class="lk" data-rm="${ch}">Remover</button></div>`:`<div class="r"><b>#${ch}</b><input type="password" autocomplete="off" spellcheck="false" data-hk="${ch}" aria-label="Link do webhook de ${ch}" placeholder="Cole o link do webhook"${on?'':' disabled'}><span class="st" id="hkst_${ch}"></span></div>`).join('');
+ $('hkwho').innerHTML=['',...PEOPLE].map(p=>`<option value="${p}"${p===S.get('who','')?' selected':''}>${p||'Sem assinatura'}</option>`).join('');
+}
+const hookBusy=new Set();
+async function addHook(ch,raw){
+ const url=String(raw||'').trim().replace(/\?.*$/,''),st=$('hkst_'+ch);
+ if(!url||!st||hookBusy.has(ch))return;
+ hookBusy.add(ch);try{await addHook2(ch,url,st)}finally{hookBusy.delete(ch)}
+}
+async function addHook2(ch,url,st){
+ if(!HOOK_RE.test(url)){st.className='st bad';st.textContent='Link inválido';return}
+ st.className='st';st.textContent='Conferindo...';
+ const r=await http('GET',url);
+ if(!r.ok){st.className='st bad';st.textContent=r.code===404||r.code===401?'Não existe':'Sem conexão';return}
+ const dup=Object.keys(hooks).find(k=>k!==ch&&hooks[k].cid&&hooks[k].cid===r.cid);
+ if(dup){st.className='st bad';st.textContent='É o de #'+dup;return}
+ hooks[ch]={url,cid:r.cid};S.set('hooks',hooks);renderHooks();update();
+ $('hknote').textContent='#'+ch+' conectado.';
+ http('PATCH',url,{name:'Compositor',avatar:hookIcon()});
+}
+function showHooks(){renderHooks();$('hknote').textContent='';if(!$('hooks').open)$('hooks').showModal()}
+async function exportHooks(){
+ if(!Object.keys(hooks).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
+ const code='CMP1:'+b64(JSON.stringify({hooks,threads}));
+ $('hknote').textContent=await clip(code)?'Configuração copiada. Mande em privado pra equipe.':'Não deu pra copiar.';
+}
+function importHooks(txt){
+ $('hkcode').value='';
+ const m=/CMP1:([A-Za-z0-9+/=]+)/.exec(txt);
+ if(!m){$('hknote').textContent='Não achei uma configuração válida no que foi colado.';return}
+ try{
+  const o=JSON.parse(unb64(m[1])),h={};
+  for(const ch of HOOK_CH){const x=o.hooks&&o.hooks[ch];if(x&&HOOK_RE.test(x.url))h[ch]={url:x.url,cid:String(x.cid||'').replace(/\D/g,'')}}
+  if(!Object.keys(h).length)throw 0;
+  hooks={...hooks,...h};S.set('hooks',hooks);
+  if(o.threads&&typeof o.threads==='object'){for(const[k,x]of Object.entries(o.threads))if(/^\d{5,25}$/.test(x))threads[String(k).slice(0,120)]=x;S.set('threads',threads)}
+  renderHooks();update();$('hknote').textContent=Object.keys(h).length+' canais conectados.';
+ }catch(e){$('hknote').textContent='Essa configuração está quebrada. Peça de novo.'}
+}
+function syncCombo(){D.combo=D.paste&&D.plat==='win32'&&S.get('combo',true);const b=$('combotoggle');b.hidden=!(D.paste&&D.plat==='win32');b.textContent='Título e mensagem juntos: '+(S.get('combo',true)?'ligado':'desligado');update()}
+
+function parseTitle(title){
+ const raw=(title||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+ for(const t of raw){
+  const m=/#\s*([^|\n]+?)\s*(?:\||$)/.exec(t);
+  if(m){const name=m[1].normalize('NFC').replace(/^[^\p{L}\p{N}]+/u,'').trim().toLowerCase();if(name)return{name,raw:t}}
+ }
+ return{name:'',raw:raw[0]||''};
+}
+async function detect(manual){
+ if(!D.api||!D.full||D.plat!=='win32')return null;
+ try{
+  const r=await D.api.childProcess.exec(`powershell -NoProfile -NonInteractive -Command "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-Process Discord -ErrorAction SilentlyContinue | Where-Object {$_.MainWindowTitle} | Select-Object -ExpandProperty MainWindowTitle"`,{timeout:6000});
+  const p=parseTitle(r.stdout);D.lastTitle=p.raw;
+  if(!p.name){if(manual)setStatus(p.raw?`O título do Discord não mostra o canal ("${p.raw}").`:'Discord não encontrado aberto.',6000);return null}
+  const hit=T.find(t=>t.ch&&t.ch===p.name);
+  D.detCh=p.name;
+  const id=hit?hit.id:'livre';
+  if(id!==cur)select(id,true);else{$('autotag').hidden=false;renderPicker()}
+  if(manual)setStatus(`Canal reconhecido: #${p.name}`,3000);
+  return id;
+ }catch(e){if(manual)setStatus('Não consegui ler o Discord.',4000);return null}
+}
+async function onKey(){
+ if(!D.api)return;
+ detect();
+ await D.api.window.show().catch(()=>{});
+ setTimeout(()=>{const el=AI.on?$('aiin'):$('form').querySelector('input:not([type=date]),textarea');if(el)el.focus()},80);
+}
+function drawIcon(){
+ const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
+ g.fillStyle='#2f6fde';g.beginPath();g.roundRect(0,0,256,256,60);g.fill();
+ g.fillStyle='#fbfbfd';g.beginPath();g.roundRect(56,64,144,96,22);g.fill();
+ g.beginPath();g.moveTo(84,156);g.lineTo(84,198);g.lineTo(122,158);g.closePath();g.fill();
+ g.fillStyle='#2f6fde';[[82,92,92],[82,122,62]].forEach(([x,y,w])=>{g.beginPath();g.roundRect(x,y,w,15,7.5);g.fill()});
+ return c.toDataURL('image/png');
+}
+async function applyPerms(st){
+ if(!D.sized){D.sized=true;D.api.window.place({width:1120,height:820}).catch(()=>{})}
+ D.full=st['full-access']==='granted';
+ D.paste=D.full&&(D.plat==='win32'||D.plat==='darwin');
+ syncCombo();
+ if(st.overlay==='granted')D.api.window.setOptions({frame:false,dragHeight:0,alwaysOnTop:true,width:1120,height:820,minWidth:400,minHeight:520,resizable:true}).catch(()=>{});
+ if(st.shortcuts==='granted'){try{if(await D.api.globalShortcut.register('Control+Shift+Space',onKey))$('sub').textContent='Ctrl + Shift + Espaço em qualquer chat'}catch(e){}}
+ const need=['shortcuts','full-access','overlay'].filter(p=>st[p]==='prompt');
+ const denied=['shortcuts','full-access'].filter(p=>st[p]==='denied');
+ $('menu').querySelector('[data-a=perms]').hidden=!!D.api.native;
+ if(need.length){$('setup').hidden=false;$('setupmsg').textContent='Ative o atalho, a janela por cima e a colagem automática.';$('setupbtn').textContent='Ativar';$('setupbtn').dataset.a='req'}
+ else if(denied.length){$('setup').hidden=false;$('setupmsg').textContent=(denied.includes('shortcuts')?'O atalho global':'A colagem automática')+' está desligado. O app funciona copiando.';$('setupbtn').textContent='Permissões';$('setupbtn').dataset.a='manage'}
+ else $('setup').hidden=true;
+ update();
+ if(D.full)detect();
+}
+function showUpdate(u){
+ const bar=$('upd'),btn=$('updbtn');if(!u)return;
+ const st=u.state;
+ if(st==='available'){bar.hidden=false;$('updmsg').textContent=`Versão ${u.version} disponível.`;btn.hidden=false;btn.disabled=false;btn.textContent='Atualizar';btn.dataset.a='download'}
+ else if(st==='downloading'){bar.hidden=false;$('updmsg').textContent=`Baixando a versão ${u.version||'nova'}... ${u.percent||0}%`;btn.hidden=true}
+ else if(st==='ready'){bar.hidden=false;$('updmsg').textContent=`Versão ${u.version} pronta. O app fecha e abre de novo, e o que está escrito continua aqui.`;btn.hidden=false;btn.disabled=false;btn.textContent='Reiniciar agora';btn.dataset.a='install'}
+ else if(st==='error'&&!bar.hidden){$('updmsg').textContent='Não consegui baixar a atualização. Confira a internet e tente de novo.';btn.hidden=false;btn.disabled=false;btn.textContent='Tentar de novo';btn.dataset.a='check'}
+ else if(st==='none')bar.hidden=true;
+}
+async function initNative(n){
+ const v=await n.version().catch(()=>'');
+ const m=$('updmenu');m.hidden=false;m.textContent=v?`Procurar atualização (versão ${v})`:'Procurar atualização';
+ n.update.on(showUpdate);
+ $('updbtn').addEventListener('click',()=>{const a=$('updbtn').dataset.a;$('updbtn').disabled=true;(a==='download'?n.update.download():a==='install'?n.update.install():n.update.check()).then(u=>{if(u)showUpdate(u)}).catch(()=>{$('updbtn').disabled=false})});
+ showUpdate(await n.update.state().catch(()=>null));
+}
+async function initDesktop(){
+ if(!window.claude||typeof window.claude.use!=='function')return;
+ let d=null;try{d=await window.claude.use('desktop')}catch(e){}
+ if(!d)return;
+ if(!d.globalShortcut){
+  const st=await d.install?.state().catch(()=>null);
+  if(st==='available'||(st==='installed'&&d.install.open)){
+   const b=$('menu').querySelector('[data-a=install]');b.hidden=false;b.textContent=st==='installed'?'Abrir app':'Instalar como app';
+   b.onclick=()=>d.install[st==='installed'?'open':'request']().catch(()=>{});
+   $('setup').hidden=false;$('setupmsg').textContent='Instale como app pra abrir com atalho em cima do Discord.';$('setupbtn').textContent=st==='installed'?'Abrir app':'Instalar';$('setupbtn').dataset.a=st==='installed'?'open':'install';D.inst=d;
+  }
+  return;
+ }
+ D.api=d;document.documentElement.classList.add('is-app');
+ if(d.native)initNative(d.native).catch(()=>{});
+ d.app.dock.setIcon(drawIcon()).catch(()=>{});
+ D.plat=await d.os.platform().catch(()=>'');
+ await applyPerms(await d.permissions.state().catch(()=>({})));
+}
+
+$('chsel').addEventListener('change',e=>select(e.target.value,false));
+$('form').addEventListener('input',e=>{
+ const d=drafts[cur]||(drafts[cur]={}),el=e.target;
+ if(el.dataset.m)d[el.dataset.m]=[...document.querySelectorAll(`input[data-m="${el.dataset.m}"]:checked`)].map(x=>x.value);
+ else if(el.dataset.k){d[el.dataset.k]=el.value;const w=el.closest('.f[data-f]');if(w)w.dataset.touched='1'}
+ if(el.tagName==='TEXTAREA')grow(el);
+ partIdx=0;rawOverride=null;if(undoData)hideUndo();save();update();scheduleFix();
+});
+$('form').addEventListener('change',e=>{if(e.target.matches('select,input[type=date]')){$('form').dispatchEvent(new Event('input',{bubbles:true}));if(e.target.matches('select'))renderGuide()}});
+$('form').addEventListener('submit',e=>e.preventDefault());
+$('form').addEventListener('click',e=>{if(e.target.id==='morebtn'){S.set('more',!S.get('more',false));renderForm();update()}});
+$('form').addEventListener('focusout',e=>{const w=e.target.closest('.f[data-f]');if(w){w.dataset.touched='1';update()}});
+$('raw').addEventListener('input',()=>{rawOverride=$('raw').value;update()});
+$('editbtn').addEventListener('click',()=>toggleEdit(!editing));
+$('clr').addEventListener('click',clearFields);
+$('img').addEventListener('click',()=>$('imgfile').click());
+$('imgfile').addEventListener('change',e=>{addImages(e.target.files);e.target.value=''});
+document.addEventListener('paste',e=>{const fs=[...(e.clipboardData&&e.clipboardData.files)||[]].filter(f=>/^image\//.test(f.type));if(fs.length){e.preventDefault();addImages(fs)}});
+let dragN=0;const hasFiles=e=>!!e.dataTransfer&&[...e.dataTransfer.types||[]].includes('Files');
+document.addEventListener('dragenter',e=>{if(hasFiles(e)){e.preventDefault();dragN++;document.body.classList.add('drop')}});
+document.addEventListener('dragover',e=>{if(hasFiles(e)){e.preventDefault();e.dataTransfer.dropEffect='copy'}});
+document.addEventListener('dragleave',e=>{if(hasFiles(e)&&--dragN<=0){dragN=0;document.body.classList.remove('drop')}});
+document.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragN=0;document.body.classList.remove('drop');addImages(e.dataTransfer.files)});$('undo').addEventListener('click',()=>lastSent?unsend():undoClear());
+$('main').addEventListener('click',()=>{const tg=sendTarget();if(tg)sendDirect(tg);else deliverPost()});
+$('cpy').addEventListener('click',async()=>{const ps=partsOf(finalBody()),i=ps.length>1?partIdx:0;if(await clip(ps.length>1?ps[i]:finalBody())){flash($('main'));setStatus(ps.length>1?`Parte ${i+1} de ${ps.length} copiada.`:'Mensagem copiada.',2500);if(ps.length>1){partIdx=(i+1)%ps.length;update()}}});
+$('ttl').addEventListener('click',()=>settleFix().then(()=>deliver(finalTitle(),'Título')).then(()=>{if(D.paste)setStatus('Título colado. Clique na mensagem do post e aperte o atalho de novo.',8000)}));
+$('more').addEventListener('click',e=>{const m=$('menu');m.hidden=!m.hidden;$('more').setAttribute('aria-expanded',String(!m.hidden));e.stopPropagation()});
+document.addEventListener('click',e=>{if(!e.target.closest('#menu'))$('menu').hidden=true});
+$('menu').addEventListener('click',async e=>{
+ const a=e.target.closest('button')?.dataset.a;$('menu').hidden=true;
+ if(a==='help')showHelp();
+ else if(a==='hooks')showHooks();
+ else if(a==='clear')clearFields();
+ else if(a==='raw')toggleEdit(true);
+ else if(a==='fix'){FIX.on=!FIX.on;S.set('fix',FIX.on);syncFixToggle();scheduleFix()}
+ else if(a==='combo'){S.set('combo',!S.get('combo',true));syncCombo()}
+ else if(a==='detect'){if(!D.full)setStatus('Instale o app e ative as permissões pra reconhecer o canal.',3000);else detect(true)}
+ else if(a==='update'&&D.api&&D.api.native){setStatus('Procurando atualização...',8000);D.api.native.update.check().then(u=>{if(u&&(u.state==='none'||u.state==='unsupported'))setStatus(u.state==='none'?'Você já está na versão mais nova.':'Atualização automática só funciona no app instalado.',5000)}).catch(()=>{})}
+ else if(a==='perms'&&D.api)D.api.permissions.manage().then(async()=>applyPerms(await D.api.permissions.state())).catch(()=>{});
+});
+$('setupbtn').addEventListener('click',async()=>{
+ const a=$('setupbtn').dataset.a;
+ if(a==='install'||a==='open'){D.inst?.install[a==='open'?'open':'request']().catch(()=>{});return}
+ if(!D.api)return;
+ if(a==='manage')await D.api.permissions.manage().catch(()=>{});
+ else await D.api.permissions.request(['shortcuts','full-access','overlay']).catch(()=>{});
+ await applyPerms(await D.api.permissions.state().catch(()=>({})));
+});
+$('hidewin').addEventListener('click',()=>{if(D.api)D.api.window.hide().catch(()=>{});else setStatus('No app instalado, isto esconde a janela.',2500)});
+$('aiform').addEventListener('submit',e=>{e.preventDefault();aiSend(AI.busy?'x':$('aiin').value)});
+$('aiin').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();e.stopPropagation();if(!AI.busy)aiSend($('aiin').value)}});
+$('aiin').addEventListener('input',aiGrow);
+$('ainew').addEventListener('click',()=>{if(AI.busy)AI.ctl&&AI.ctl.abort();AI.turns=[];AI.undo=null;$('aimsgs').textContent='';$('aibox').hidden=true;$('aiin').focus()});
+$('hkok').addEventListener('click',()=>$('hooks').close());
+$('hooks').addEventListener('click',e=>{if(e.target===$('hooks'))$('hooks').close();const rm=e.target.dataset&&e.target.dataset.rm;if(rm){delete hooks[rm];S.set('hooks',hooks);renderHooks();update();$('hknote').textContent='#'+rm+' removido daqui. O webhook continua existindo no Discord.'}});
+$('hkrows').addEventListener('paste',e=>{const el=e.target;if(el.dataset.hk)setTimeout(()=>addHook(el.dataset.hk,el.value),0)});
+$('hkrows').addEventListener('change',e=>{const el=e.target;if(el.dataset.hk)addHook(el.dataset.hk,el.value)});
+$('hkwho').addEventListener('change',e=>S.set('who',e.target.value));
+$('hkexp').addEventListener('click',exportHooks);
+$('hkcode').addEventListener('paste',e=>{const el=e.target;setTimeout(()=>importHooks(el.value),0)});
+$('hkcode').addEventListener('change',e=>{if(e.target.value)importHooks(e.target.value)});
+$('helpok').addEventListener('click',()=>$('help').close());
+$('help').addEventListener('click',e=>{if(e.target===$('help'))$('help').close()});
+$('help').addEventListener('close',()=>S.set('seen',true));
+document.addEventListener('keydown',e=>{
+ if($('help').open||$('hooks').open)return;
+ if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){if(!$('main').disabled){e.preventDefault();$('main').click()}}
+ else if(e.key==='Escape'){if(!$('menu').hidden)$('menu').hidden=true;else if(editing)toggleEdit(false);else if(D.api)D.api.window.hide().catch(()=>{})}
+});
+
+$('gexd').open=S.get('gex',false);$('gexd').addEventListener('toggle',()=>S.set('gex',$('gexd').open));
+$('guide').open=S.get('guide',true);$('guide').addEventListener('toggle',()=>S.set('guide',$('guide').open));
+renderPicker();renderForm();syncFixToggle();scheduleFix();
+initAI();
+Promise.race([Promise.resolve(initDesktop()).catch(()=>{}),sleep(1500)]).then(()=>{if(!S.get('seen',false))showHelp()});
+}
+</script>
+</body>
+</html>
