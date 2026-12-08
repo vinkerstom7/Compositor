@@ -123,9 +123,9 @@ ipcMain.handle('ai:status', () => ai.status(app.getPath('userData')));
 ipcMain.handle('ai:recheck', () => ai.recheck(app.getPath('userData')));
 ipcMain.handle('ai:pick', async () => {
   const res = await dialog.showOpenDialog(win, {
-    title: 'Escolha o claude.exe',
+    title: 'Escolha o claude ou o codex',
     properties: ['openFile'],
-    filters: [{ name: 'Claude Code', extensions: process.platform === 'win32' ? ['exe', 'cmd'] : ['*'] }]
+    filters: [{ name: 'Claude Code ou Codex', extensions: process.platform === 'win32' ? ['exe', 'cmd'] : ['*'] }]
   });
   if (res.canceled || !res.filePaths.length) return { cancelled: true };
   return ai.setManual(app.getPath('userData'), res.filePaths[0]);

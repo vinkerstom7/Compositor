@@ -4,16 +4,17 @@ const os = require('os');
 const fs = require('fs/promises');
 
 const ROLE = 'Voce e o assistente do Compositor, um app que monta posts de Discord. Responda somente com texto, seguindo as regras da mensagem. Nao use ferramentas.';
-const FLAGS = '-p --output-format json';
-const FULL = (roleFile) => `${FLAGS} --model haiku --system-prompt-file "${roleFile}" --disallowedTools "*" --no-session-persistence --max-turns 1`;
-const TIMEOUT = 90000;
+const TIMEOUT = 120000;
+const EDITORS = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'];
+const WIN = process.platform === 'win32';
+const EXE = WIN ? '.exe' : '';
 
-let bin = null;
+let found = null;
 let probing = null;
 let running = null;
+let manual = null;
 
-const EDITORS = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'];
-const versionOf = (name) => (name.match(/claude-code-(\d+(?:\.\d+)*)/) || [0, '0'])[1].split('.').map(Number);
+const versionOf = (name) => (name.match(/-(\d+(?:\.\d+)+)/) || [0, '0'])[1].split('.').map(Number);
 const newerFirst = (a, b) => {
   const x = versionOf(a);
   const y = versionOf(b);
@@ -21,29 +22,70 @@ const newerFirst = (a, b) => {
   return 0;
 };
 
-async function fromEditors() {
+async function extensions(pattern) {
   const home = os.homedir();
-  const exe = process.platform === 'win32' ? 'claude.exe' : 'claude';
-  const found = [];
+  const dirs = [];
   for (const editor of EDITORS) {
     const dir = path.join(home, editor, 'extensions');
     let names = [];
     try { names = await fs.readdir(dir); } catch { continue; }
-    names.filter((n) => /^anthropic\.claude-code-/i.test(n)).sort(newerFirst)
-      .forEach((n) => found.push(path.join(dir, n, 'resources', 'native-binary', exe)));
+    names.filter((n) => pattern.test(n)).sort(newerFirst).forEach((n) => dirs.push(path.join(dir, n)));
   }
-  return found;
+  return dirs;
 }
 
-async function fromDesktop() {
-  if (process.platform !== 'win32' || !process.env.APPDATA) return [];
-  const dir = path.join(process.env.APPDATA, 'Claude', 'claude-code');
-  let names = [];
-  try { names = await fs.readdir(dir); } catch { return []; }
-  return names.sort().reverse().map((n) => path.join(dir, n, 'claude.exe'));
+async function claudeCandidates() {
+  const home = os.homedir();
+  const list = ['claude'];
+  if (WIN) {
+    list.push(path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'));
+    if (process.env.APPDATA) list.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
+  } else {
+    list.push(path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude');
+  }
+  for (const dir of await extensions(/^anthropic\.claude-code-/i)) list.push(path.join(dir, 'resources', 'native-binary', `claude${EXE}`));
+  if (WIN && process.env.APPDATA) {
+    const dir = path.join(process.env.APPDATA, 'Claude', 'claude-code');
+    let names = [];
+    try { names = await fs.readdir(dir); } catch {}
+    names.sort().reverse().forEach((n) => list.push(path.join(dir, n, 'claude.exe')));
+  }
+  return list;
 }
 
-let manual = null;
+async function codexCandidates() {
+  const home = os.homedir();
+  const list = ['codex'];
+  if (WIN) {
+    if (process.env.APPDATA) list.push(path.join(process.env.APPDATA, 'npm', 'codex.cmd'));
+    list.push(path.join(home, '.local', 'bin', 'codex.exe'));
+  } else {
+    list.push(path.join(home, '.local', 'bin', 'codex'), '/usr/local/bin/codex', '/opt/homebrew/bin/codex');
+  }
+  for (const dir of await extensions(/^openai\.chatgpt-/i)) {
+    const bin = path.join(dir, 'bin');
+    list.push(path.join(bin, `codex${EXE}`));
+    let names = [];
+    try { names = await fs.readdir(bin); } catch {}
+    names.forEach((n) => list.push(path.join(bin, n, `codex${EXE}`)));
+  }
+  return list;
+}
+
+const PROVIDERS = [
+  { id: 'claude', candidates: claudeCandidates },
+  { id: 'codex', candidates: codexCandidates }
+];
+
+const providerOf = (file) => {
+  const base = path.basename(String(file || '')).toLowerCase().replace(/\.(exe|cmd)$/, '');
+  return base === 'claude' || base === 'codex' ? base : null;
+};
+
+const works = (cmd) => new Promise((resolve) => {
+  exec(`"${cmd}" --version`, { timeout: 10000, windowsHide: true }, (err) => resolve(!err));
+});
+
 const configFile = (dataDir) => path.join(dataDir, 'claude.json');
 
 async function loadManual(dataDir) {
@@ -52,76 +94,64 @@ async function loadManual(dataDir) {
   return manual;
 }
 
-async function candidates() {
-  const home = os.homedir();
-  const list = manual ? [manual, 'claude'] : ['claude'];
-  if (process.platform === 'win32') {
-    list.push(path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'));
-    if (process.env.APPDATA) list.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
-  } else {
-    list.push(path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude');
-  }
-  return list.concat(await fromEditors(), await fromDesktop());
-}
-
-const works = (cmd) => new Promise((resolve) => {
-  exec(`"${cmd}" --version`, { timeout: 10000, windowsHide: true }, (err) => resolve(!err));
-});
-
 async function find() {
-  if (bin) return bin;
+  if (found) return found;
   if (!probing) {
     probing = (async () => {
-      for (const cmd of await candidates()) if (await works(cmd)) return cmd;
+      if (manual && providerOf(manual) && await works(manual)) return { provider: providerOf(manual), cmd: manual };
+      for (const provider of PROVIDERS) {
+        for (const cmd of await provider.candidates()) if (await works(cmd)) return { provider: provider.id, cmd };
+      }
       return null;
     })();
   }
-  bin = await probing;
+  found = await probing;
   probing = null;
-  return bin;
+  return found;
 }
+
+const describe = (hit, extra) => ({ found: !!hit, provider: hit ? hit.provider : null, ...extra });
 
 async function status(dataDir) {
   await loadManual(dataDir);
-  const cmd = await find();
-  return { found: !!cmd };
+  return describe(await find());
 }
 
 async function recheck(dataDir) {
-  bin = null;
+  found = null;
   return status(dataDir);
 }
 
 async function setManual(dataDir, file) {
   const full = path.resolve(String(file || ''));
-  if (!/^claude(\.exe|\.cmd)?$/i.test(path.basename(full)) || !(await works(full))) return { found: !!bin, rejected: true };
+  const provider = providerOf(full);
+  if (!provider || !(await works(full))) return describe(found, { rejected: true });
   manual = full;
-  bin = full;
+  found = { provider, cmd: full };
   try {
     await fs.mkdir(dataDir, { recursive: true });
     await fs.writeFile(configFile(dataDir), JSON.stringify({ path: full }), 'utf8');
   } catch {}
-  return { found: true };
+  return describe(found);
 }
 
 function kill(child) {
   if (!child || child.exitCode !== null) return;
-  if (process.platform === 'win32' && child.pid) exec(`taskkill /pid ${child.pid} /T /F`, { windowsHide: true }, () => {});
+  if (WIN && child.pid) exec(`taskkill /pid ${child.pid} /T /F`, { windowsHide: true }, () => {});
   else child.kill('SIGTERM');
 }
 
-function prompt(turns) {
+function prompt(turns, withRole) {
   const list = Array.isArray(turns) ? turns : [];
   const rules = String((list[0] && list[0].content) || '');
   const talk = list.slice(1).map((t) => `${t.role === 'assistant' ? 'Assistente' : 'Usuário'}: ${String(t.content || '')}`).join('\n\n');
-  return `${rules}\n\n--- Conversa ---\n${talk}\n\nResponda agora à última mensagem do usuário, no formato pedido nas regras.`;
+  return `${withRole ? `${ROLE}\n\n` : ''}${rules}\n\n--- Conversa ---\n${talk}\n\nResponda agora à última mensagem do usuário, no formato pedido nas regras.`;
 }
 
-function parse(stdout) {
+function parseJson(stdout) {
   const text = String(stdout || '').trim();
   try { return JSON.parse(text); } catch {}
-  const lines = text.split(/\r?\n/).reverse();
-  for (const line of lines) {
+  for (const line of text.split(/\r?\n/).reverse()) {
     try { return JSON.parse(line); } catch {}
   }
   return null;
@@ -153,35 +183,57 @@ function run(cmd, flags, input, cwd) {
   });
 }
 
-function read(res) {
+function failure(res, text) {
   if (res.cancelled) return { ok: false, code: 'cancelled' };
   if (res.timedOut) return { ok: false, code: 'timeout' };
-  const data = parse(res.out);
-  const text = data && typeof data.result === 'string' ? data.result : '';
   const all = `${text}\n${res.err}`;
-  if (res.code === 0 && data && !data.is_error && text.trim()) return { ok: true, text };
-  if (/unknown option|unknown argument|unrecognized option/i.test(res.err)) return { ok: false, code: 'flags' };
-  if (/log ?in|not authenticated|authentication|invalid api key|credential|oauth/i.test(all)) return { ok: false, code: 'login' };
-  if (/rate limit|usage limit|limit reached|overloaded/i.test(all)) return { ok: false, code: 'rate_limited' };
+  if (/unknown option|unknown argument|unrecognized option|unexpected argument/i.test(res.err)) return { ok: false, code: 'flags' };
+  if (/log ?in|not authenticated|authentication|invalid api key|credential|oauth|unauthorized|401/i.test(all)) return { ok: false, code: 'login' };
+  if (/rate limit|usage limit|limit reached|overloaded|quota/i.test(all)) return { ok: false, code: 'rate_limited' };
   return { ok: false, code: 'failed' };
+}
+
+async function askClaude(cmd, turns, cwd) {
+  const roleFile = path.join(cwd, 'papel.txt');
+  await fs.writeFile(roleFile, ROLE, 'utf8');
+  const base = '-p --output-format json';
+  const full = `${base} --model haiku --system-prompt-file "${roleFile}" --disallowedTools "*" --no-session-persistence --max-turns 1`;
+  const read = (res) => {
+    const data = parseJson(res.out);
+    const text = data && typeof data.result === 'string' ? data.result : '';
+    if (!res.cancelled && !res.timedOut && res.code === 0 && data && !data.is_error && text.trim()) return { ok: true, text };
+    return failure(res, text);
+  };
+  const input = prompt(turns, false);
+  let result = read(await run(cmd, full, input, cwd));
+  if (result.code === 'flags') result = read(await run(cmd, base, input, cwd));
+  return result;
+}
+
+async function askCodex(cmd, turns, cwd) {
+  const outFile = path.join(cwd, 'resposta.txt');
+  await fs.rm(outFile, { force: true });
+  const res = await run(cmd, `exec --skip-git-repo-check -o "${outFile}" -`, prompt(turns, true), cwd);
+  let text = '';
+  try { text = await fs.readFile(outFile, 'utf8'); } catch {}
+  if (!text.trim()) text = String(res.out || '');
+  if (!res.cancelled && !res.timedOut && res.code === 0 && text.trim()) return { ok: true, text: text.trim() };
+  return failure(res, text);
 }
 
 async function ask(turns, dataDir) {
   await loadManual(dataDir);
-  const cmd = await find();
-  if (!cmd) return { ok: false, code: 'missing' };
+  const hit = await find();
+  if (!hit) return { ok: false, code: 'missing' };
   if (running) return { ok: false, code: 'failed' };
-  const cwd = path.join(dataDir, 'claude');
-  const roleFile = path.join(cwd, 'papel.txt');
+  const cwd = path.join(dataDir, 'ia');
+  try { await fs.mkdir(cwd, { recursive: true }); } catch { return { ok: false, code: 'failed' }; }
+  let result;
   try {
-    await fs.mkdir(cwd, { recursive: true });
-    await fs.writeFile(roleFile, ROLE, 'utf8');
+    result = hit.provider === 'codex' ? await askCodex(hit.cmd, turns, cwd) : await askClaude(hit.cmd, turns, cwd);
   } catch {
-    return { ok: false, code: 'failed' };
+    result = { ok: false, code: 'failed' };
   }
-  const input = prompt(turns);
-  let result = read(await run(cmd, FULL(roleFile), input, cwd));
-  if (result.code === 'flags') result = read(await run(cmd, FLAGS, input, cwd));
   return result.code === 'flags' ? { ok: false, code: 'failed' } : result;
 }
 

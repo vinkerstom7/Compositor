@@ -18,9 +18,9 @@ O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com 
 
 Em **Mais opções > Envio direto**, cole o link do webhook de cada canal, ou cole o código de configuração que alguém da equipe copiou. Os links ficam salvos só no seu computador.
 
-## Chat do Claude
+## Chat de IA
 
-Se o PC tiver o Claude Code instalado e logado, aparece um campo no topo: você escreve o que fez e o Claude preenche os campos. Usa a conta de quem está no PC. Sem o Claude Code, o campo não aparece e o resto funciona igual.
+Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo: você escreve o que fez e ele preenche os campos. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em Mais opções > Chat de IA.
 
 ## Lançar uma versão nova
 

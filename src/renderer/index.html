@@ -73,8 +73,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .hk{display:grid;gap:8px;margin:12px 0 0}
 .hk .r{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}
 .hk .r b{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.hk input,.help select,.help textarea{width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px}
-.hk input:focus,.help select:focus,.help textarea:focus{outline:none;border-color:var(--acc2)}
+.hk input,.help select,.help textarea,#hkwho{width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px}
+.hk input:focus,.help select:focus,.help textarea:focus,#hkwho:focus{outline:none;border-color:var(--acc2)}
 .hk .st{font-size:12px;color:var(--mute);white-space:nowrap}
 .hk .st.good{color:var(--ok)}.hk .st.bad{color:var(--warn)}
 .hk .lk{background:none;border:0;color:var(--acc2);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0}
@@ -92,7 +92,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <p class="lead">Nesses canais o Compositor envia a mensagem sozinho, com o nome e o ícone dele, sem precisar colar.</p>
 <p class="lead" id="hkhow">No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.</p>
 <div class="hk" id="hkrows"></div>
-<div class="sub2"><label for="hkwho">Assinar como (aparece junto do nome Compositor)</label><select id="hkwho"></select></div>
+<div class="sub2"><label for="hkwho">Assinar como (aparece junto do nome Compositor)</label><input id="hkwho" type="text" maxlength="32" autocomplete="off" spellcheck="false" list="hkwholist" placeholder="Seu nome. Vazio: sem assinatura"><datalist id="hkwholist"></datalist></div>
 <div class="sub2"><span>Pra equipe não precisar colar link por link:</span><div class="row"><button class="sec" id="hkexp" type="button">Copiar configuração</button></div><input id="hkcode" type="password" autocomplete="off" spellcheck="false" aria-label="Configuração recebida" placeholder="Recebeu uma configuração? Cole aqui" style="width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px"><span style="font-size:12px;color:var(--mute)">Quem tiver essa configuração consegue postar nesses canais. Mande só pra equipe.</span></div>
 <p class="note" id="hknote" role="status"></p>
 <button class="ok" id="hkok" type="button">Pronto</button>
@@ -105,10 +105,10 @@ button,input,select,textarea{font:inherit;color:inherit}
 <button class="ok" id="teamok" type="button">Salvar</button>
 </dialog>
 <dialog class="help" id="cl" aria-labelledby="clh">
-<h2 id="clh">Chat do Claude</h2>
+<h2 id="clh">Chat de IA</h2>
 <p class="lead" id="clst"></p>
-<p class="lead" id="clhow">O chat usa o Claude Code deste PC, com a conta que estiver logada nele. O jeito mais fácil de ter: instale a extensão "Claude Code" no VS Code, abra ela uma vez e entre na sua conta. Depois clique em Procurar de novo.</p>
-<div class="row"><button class="sec" id="clre" type="button">Procurar de novo</button><button class="sec" id="clpick" type="button">Escolher o claude.exe</button></div>
+<p class="lead" id="clhow">O chat usa o Claude Code ou o Codex deste PC, com a conta que estiver logada nele. O jeito mais fácil de ter: instale no VS Code a extensão "Claude Code" (Claude) ou "Codex" (ChatGPT), abra ela uma vez e entre na sua conta. Depois clique em Procurar de novo.</p>
+<div class="row"><button class="sec" id="clre" type="button">Procurar de novo</button><button class="sec" id="clpick" type="button">Escolher o programa</button></div>
 <p class="note" id="clnote" role="status"></p>
 <button class="ok" id="clok" type="button">Pronto</button>
 </dialog>
@@ -119,7 +119,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 <div class="t"><b>Compositor</b><span id="sub">Posts da equipe no Discord</span></div>
 <span class="sp"></span>
 <div style="position:relative"><button class="ib" id="more" type="button" aria-label="Mais opções" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
-<div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="team">Nomes da equipe</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="claude" id="clmenu" hidden>Chat do Claude</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
+<div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="team">Nomes da equipe</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="claude" id="clmenu" hidden>Chat de IA</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
 <button class="ib flat" id="hidewin" type="button" aria-label="Fechar" title="Fechar (Esc)"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
 </div>
 
@@ -371,7 +371,7 @@ const drafts=S.get('drafts',{});
  if(!Array.isArray(list)){list=[];for(const d of Object.values(drafts))if(d&&typeof d==='object')for(const k of Object.keys(d)){const m=/^(?:fr|it)_(.+)$/.exec(k);if(m)list.push(m[1])}const w=S.get('who','');if(w)list.push(w)}
  PEOPLE.push(...cleanNames(list));
 })();
-function setPeople(list){PEOPLE.splice(0,PEOPLE.length,...cleanNames(list));S.set('people',PEOPLE);if(!PEOPLE.includes(S.get('who','')))S.set('who','')}
+function setPeople(list){PEOPLE.splice(0,PEOPLE.length,...cleanNames(list));S.set('people',PEOPLE)}
 for(const id in drafts)delete drafts[id].__raw;
 let rawOverride=null,editing=false;
 const tpl=()=>T.find(t=>t.id===cur);
@@ -646,7 +646,7 @@ function aiUndo(){
  document.querySelectorAll('.aifill .lk').forEach(b=>b.remove());
 }
 function aiMsg(cls,text){const el=document.createElement('div');el.className='aim '+cls;el.textContent=text;$('aimsgs').appendChild(el);$('aibox').hidden=false;$('aimsgs').scrollTop=1e6;return el}
-const aiErr=e=>e.code==='login'?'O Claude Code deste PC não está logado. Abra o Claude Code, entre na sua conta e tente de novo.':e.code==='timeout'?'O Claude demorou demais pra responder. Tente de novo.':e.code==='missing'?'Não achei o Claude Code neste PC. Preencha os campos na mão.':e.code==='rate_limited'?(e.reason==='usage_limit'?'Seu limite de uso do Claude acabou por agora. Dá pra preencher os campos na mão.':'Muitos pedidos seguidos. Espere um pouco e tente de novo.'):e.code==='session_expired'?'Sua sessão do Claude expirou. Entre de novo no app do Claude.':e.code==='refused'?'O Claude não respondeu a esse pedido. Tente escrever de outro jeito.':e.code==='prompt_too_large'?'Ficou grande demais. Limpe a conversa e mande um pedido menor.':'Não consegui falar com o Claude agora. Tente de novo.';
+const aiErr=e=>e.code==='login'?`O ${AI.name||'Claude'} deste PC não está logado. Abra ele, entre na sua conta e tente de novo.`:e.code==='timeout'?`O ${AI.name||'Claude'} demorou demais pra responder. Tente de novo.`:e.code==='missing'?'Não achei o Claude Code nem o Codex neste PC. Preencha os campos na mão.':e.code==='rate_limited'?(e.reason==='usage_limit'?'Seu limite de uso do Claude acabou por agora. Dá pra preencher os campos na mão.':'Muitos pedidos seguidos. Espere um pouco e tente de novo.'):e.code==='session_expired'?'Sua sessão do Claude expirou. Entre de novo no app do Claude.':e.code==='refused'?'O Claude não respondeu a esse pedido. Tente escrever de outro jeito.':e.code==='prompt_too_large'?'Ficou grande demais. Limpe a conversa e mande um pedido menor.':'Não consegui falar com o Claude agora. Tente de novo.';
 function aiOff(){AI.on=false;$('ai').hidden=true;renderGuide()}
 async function aiSend(text){
  text=String(text||'').trim();
@@ -771,7 +771,7 @@ function hookIcon(){
  g.fillStyle='#2f6fde';[[41,46,46],[41,61,31]].forEach(([x,y,w])=>{g.beginPath();g.roundRect(x,y,w,8,4);g.fill()});
  return c.toDataURL('image/png');
 }
-const sendName=()=>{const w=S.get('who','');return w?'Compositor · '+w:'Compositor'};
+const sendName=()=>{const w=String(S.get('who','')||'').slice(0,32);return w?'Compositor · '+w:'Compositor'};
 function sendTarget(){
  if(!canSend()||!S.get('send',true))return null;
  const t=tpl(),ch=t.id==='livre'?D.detCh:t.ch;
@@ -833,7 +833,7 @@ function renderHooks(){
  const on=canSend();
  $('hkhow').textContent=on?'No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.':'O envio direto funciona no app instalado no Windows, com as permissões ativadas. Sem isso o Compositor continua copiando e colando.';
  $('hkrows').innerHTML=HOOK_CH.map(ch=>hooks[ch]?`<div class="r"><b>#${ch}</b><span class="st good">Conectado</span><button type="button" class="lk" data-rm="${ch}">Remover</button></div>`:`<div class="r"><b>#${ch}</b><input type="password" autocomplete="off" spellcheck="false" data-hk="${ch}" aria-label="Link do webhook de ${ch}" placeholder="Cole o link do webhook"${on?'':' disabled'}><span class="st" id="hkst_${ch}"></span></div>`).join('');
- $('hkwho').innerHTML=['',...PEOPLE].map(p=>`<option value="${esc(p)}"${p===S.get('who','')?' selected':''}>${esc(p)||'Sem assinatura'}</option>`).join('');
+ $('hkwho').value=S.get('who','');$('hkwholist').innerHTML=PEOPLE.map(p=>`<option value="${esc(p)}">`).join('');
 }
 const hookBusy=new Set();
 async function addHook(ch,raw){
@@ -947,14 +947,15 @@ async function initNative(n){
  const v=await n.version().catch(()=>'');
  const m=$('updmenu');m.hidden=false;m.textContent=v?`Procurar atualização (versão ${v})`:'Procurar atualização';
  n.update.on(showUpdate);
- const showCl=st=>{const ok=!!(st&&st.found);$('clmenu').hidden=false;$('clmenu').textContent='Chat do Claude: '+(ok?'conectado':'não encontrado');$('clst').textContent=ok?'Conectado. O campo "Peça pro Claude" fica no topo do app.':'Não achei o Claude Code neste PC, por isso o campo do chat não aparece.';$('clhow').hidden=ok;
+ const showCl=st=>{const ok=!!(st&&st.found),nm=ok&&st.provider==='codex'?'Codex':'Claude';$('clmenu').hidden=false;$('clmenu').textContent='Chat de IA: '+(ok?nm+' conectado':'não encontrado');$('clst').textContent=ok?`Conectado pelo ${nm} deste PC. O campo de pedido fica no topo do app.`:'Não achei o Claude Code nem o Codex neste PC, por isso o campo do chat não aparece.';$('clhow').hidden=ok;
+  if(ok){AI.name=nm;$('aiin').placeholder=`Peça pro ${nm}: conte o que você fez e ele preenche os campos`;$('aiin').setAttribute('aria-label','Pedido pro '+nm);$('aiin').title=`Cada pedido usa um pouco do seu plano do ${nm}. Preencher na mão não gasta.`}
   if(ok&&!AI.on){AI.fn=async(turns,o)=>{const stop=()=>{n.ai.cancel().catch(()=>{})};if(o&&o.signal)o.signal.addEventListener('abort',stop,{once:true});const r=await n.ai.ask(turns);if(!r||!r.ok){const e=new Error('falhou');e.code=(r&&r.code)||'failed';throw e}return{text:r.text}};AI.native=true;AI.on=true;$('ai').hidden=false;renderGuide()}
   else if(!ok&&AI.native){AI.native=false;aiOff()}
   return ok};
  D.showCl=()=>{$('clnote').textContent='';if(!$('cl').open)$('cl').showModal()};
  $('clok').addEventListener('click',()=>$('cl').close());
- $('clre').addEventListener('click',async()=>{$('clnote').textContent='Procurando...';const ok=showCl(await n.ai.recheck().catch(()=>null));$('clnote').textContent=ok?'Achei. O chat já está no topo.':'Ainda não achei. Confira se o Claude Code está instalado e logado.'});
- $('clpick').addEventListener('click',async()=>{$('clnote').textContent='';const r=await n.ai.pick().catch(()=>null);if(!r||r.cancelled)return;const ok=showCl(r);$('clnote').textContent=r.rejected?'Esse arquivo não respondeu como o Claude Code. Escolha o claude.exe.':ok?'Conectado por esse arquivo.':'Não consegui usar esse arquivo.'});
+ $('clre').addEventListener('click',async()=>{$('clnote').textContent='Procurando...';const ok=showCl(await n.ai.recheck().catch(()=>null));$('clnote').textContent=ok?'Achei. O chat já está no topo.':'Ainda não achei. Confira se o Claude Code ou o Codex está instalado e logado.'});
+ $('clpick').addEventListener('click',async()=>{$('clnote').textContent='';const r=await n.ai.pick().catch(()=>null);if(!r||r.cancelled)return;const ok=showCl(r);$('clnote').textContent=r.rejected?'Esse arquivo não serve. Escolha o claude.exe ou o codex.exe (ou .cmd).':ok?'Conectado por esse arquivo.':'Não consegui usar esse arquivo.'});
  n.ai.status().then(showCl).catch(()=>{});
  $('updbtn').addEventListener('click',()=>{const a=$('updbtn').dataset.a;$('updbtn').disabled=true;(a==='download'?n.update.download():a==='install'?n.update.install():n.update.check()).then(u=>{if(u)showUpdate(u)}).catch(()=>{$('updbtn').disabled=false})});
  showUpdate(await n.update.state().catch(()=>null));
@@ -1038,7 +1039,9 @@ $('hkok').addEventListener('click',()=>$('hooks').close());
 $('hooks').addEventListener('click',e=>{if(e.target===$('hooks'))$('hooks').close();const rm=e.target.dataset&&e.target.dataset.rm;if(rm){delete hooks[rm];S.set('hooks',hooks);renderHooks();update();$('hknote').textContent='#'+rm+' removido daqui. O webhook continua existindo no Discord.'}});
 $('hkrows').addEventListener('paste',e=>{const el=e.target;if(el.dataset.hk)setTimeout(()=>addHook(el.dataset.hk,el.value),0)});
 $('hkrows').addEventListener('change',e=>{const el=e.target;if(el.dataset.hk)addHook(el.dataset.hk,el.value)});
-$('hkwho').addEventListener('change',e=>S.set('who',e.target.value));
+const cleanWho=x=>String(x||'').replace(/[@#:`\n\r]/g,'').replace(/\s+/g,' ').trim().slice(0,32);
+$('hkwho').addEventListener('input',e=>{const w=cleanWho(e.target.value);if(/discord|clyde|everyone|\bhere\b/i.test(w)){$('hknote').textContent='O Discord não aceita esse nome em webhook. Escolha outro.';return}$('hknote').textContent='';S.set('who',w)});
+$('hkwho').addEventListener('change',e=>{e.target.value=S.get('who','')});
 $('teamok').addEventListener('click',saveTeam);$('teamta').addEventListener('input',()=>{$('teamnote').textContent=''});
 $('form').addEventListener('click',e=>{if(e.target.closest('[data-team]'))showTeam()});
 $('hkexp').addEventListener('click',exportHooks);
