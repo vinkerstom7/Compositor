@@ -10,6 +10,8 @@ const SIZE = { width: 1120, height: 820, minWidth: 400, minHeight: 520 };
 const ICON = path.join(__dirname, 'tray.png');
 const UPDATE_EVERY = 4 * 60 * 60 * 1000;
 
+app.setPath('userData', path.join(app.getPath('appData'), 'Compositor'));
+
 let win = null;
 let tray = null;
 let quitting = false;
@@ -50,7 +52,7 @@ function createWindow() {
 function createTray() {
   try {
     tray = new Tray(nativeImage.createFromPath(ICON));
-    tray.setToolTip('Compositor');
+    tray.setToolTip('Gambiarra');
     tray.setContextMenu(Menu.buildFromTemplate([
       { label: 'Abrir', click: showWindow },
       { type: 'separator' },

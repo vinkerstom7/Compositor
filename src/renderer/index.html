@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compositor de posts</title>
+<title>Gambiarra</title>
 <meta name="claude:search" content="Janela compacta para montar posts de Discord de uma equipe de addons de Minecraft. Reconhece o canal aberto, mostra campos do modelo daquele canal e cola a mensagem formatada no Discord. Visual escuro em cartão flutuante, parecido com um assistente de escrita ou um pop-up de atalho.">
 <script type="application/json" id="claude-artifacts-manifest">{"permissions": ["shortcuts", "overlay", "full-access"]}</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -64,7 +64,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 </style>
 <dialog class="help" id="help" aria-labelledby="helph">
 <h2 id="helph">Como usar</h2>
-<p class="lead">Você preenche campos simples e o Compositor monta a mensagem no padrão da equipe.</p>
+<p class="lead">Você preenche campos simples e o Gambiarra monta a mensagem no padrão da equipe.</p>
 <ol id="helpsteps"></ol>
 <dl><dt>Título</dt><dd>Cola só o título do post.</dd><dt>Limpar</dt><dd>Apaga os campos. Dá pra desfazer.</dd><dt>Copiar</dt><dd>Só copia, pra você colar com Ctrl+V.</dd><dt>Esc</dt><dd>Esconde a janela. O que você escreveu fica salvo.</dd></dl>
 <button class="ok" id="helpok" type="button">Entendi</button>
@@ -85,14 +85,16 @@ button,input,select,textarea{font:inherit;color:inherit}
 .help .sec:hover{background:var(--in2)}
 .teamlk{background:none;border:1px dashed var(--line);border-radius:9px;color:var(--acc2);font:inherit;font-size:13px;font-weight:600;cursor:pointer;padding:10px 12px;width:100%;text-align:left}
 .teamlk:hover{border-color:var(--acc2)}
+#clhow .row{margin:0 0 8px}
 .help .note{margin:10px 0 0;font-size:12px;color:var(--mute);min-height:16px}
 </style>
 <dialog class="help" id="hooks" aria-labelledby="hooksh">
 <h2 id="hooksh">Envio direto</h2>
-<p class="lead">Nesses canais o Compositor envia a mensagem sozinho, com o nome e o ícone dele, sem precisar colar.</p>
+<p class="lead">Nesses canais o Gambiarra envia a mensagem sozinho, com o nome e o ícone dele, sem precisar colar.</p>
 <p class="lead" id="hkhow">No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.</p>
 <div class="hk" id="hkrows"></div>
-<div class="sub2"><label for="hkwho">Assinar como (aparece junto do nome Compositor)</label><input id="hkwho" type="text" maxlength="32" autocomplete="off" spellcheck="false" list="hkwholist" placeholder="Seu nome. Vazio: sem assinatura"><datalist id="hkwholist"></datalist></div>
+<div class="sub2"><label for="hkwho">Assinar como (aparece junto do nome Gambiarra)</label><input id="hkwho" type="text" maxlength="32" autocomplete="off" spellcheck="false" list="hkwholist" placeholder="Seu nome. Vazio: sem assinatura"><datalist id="hkwholist"></datalist></div>
+<div class="sub2"><span>Menções de cargo: <b id="hkroles"></b></span></div>
 <div class="sub2"><span>Pra equipe não precisar colar link por link:</span><div class="row"><button class="sec" id="hkexp" type="button">Copiar configuração</button></div><input id="hkcode" type="password" autocomplete="off" spellcheck="false" aria-label="Configuração recebida" placeholder="Recebeu uma configuração? Cole aqui" style="width:100%;background:var(--in);border:1px solid var(--line);border-radius:8px;color:var(--ink);padding:7px 9px;font:inherit;font-size:13px;min-height:34px"><span style="font-size:12px;color:var(--mute)">Quem tiver essa configuração consegue postar nesses canais. Mande só pra equipe.</span></div>
 <p class="note" id="hknote" role="status"></p>
 <button class="ok" id="hkok" type="button">Pronto</button>
@@ -107,16 +109,18 @@ button,input,select,textarea{font:inherit;color:inherit}
 <dialog class="help" id="cl" aria-labelledby="clh">
 <h2 id="clh">Chat de IA</h2>
 <p class="lead" id="clst"></p>
-<p class="lead" id="clhow">O chat usa o Claude Code ou o Codex deste PC, com a conta que estiver logada nele. O jeito mais fácil de ter: instale no VS Code a extensão "Claude Code" (Claude) ou "Codex" (ChatGPT), abra ela uma vez e entre na sua conta. Depois clique em Procurar de novo.</p>
+<div id="clhow"><p class="lead">O chat usa o <b>Claude Code</b> ou o <b>Codex</b> deste PC. O app do Claude de conversar não serve: o Claude Code é outro programa, e precisa de um plano pago do Claude.</p>
+<p class="lead">Pra instalar o Claude Code: abra o PowerShell, cole o comando abaixo e aperte Enter. Quando terminar, digite <b>claude</b>, aperte Enter e entre na sua conta. Depois volte aqui e clique em Procurar de novo.</p>
+<div class="row"><button class="sec" id="clcopy" type="button">Copiar comando de instalação</button></div></div>
 <div class="row"><button class="sec" id="clre" type="button">Procurar de novo</button><button class="sec" id="clpick" type="button">Escolher o programa</button></div>
 <p class="note" id="clnote" role="status"></p>
 <button class="ok" id="clok" type="button">Pronto</button>
 </dialog>
 <main class="stage">
-<section class="pop" aria-label="Compositor de posts">
+<section class="pop" aria-label="Gambiarra">
 <div class="hd">
-<svg class="logo" viewBox="0 0 30 30" aria-hidden="true"><rect width="30" height="30" rx="8" fill="#2f6fde"/><rect x="7" y="8" width="16" height="11" rx="3" fill="#fff"/><path d="M10 19v4l4-4z" fill="#fff"/><rect x="10" y="11" width="10" height="1.8" rx=".9" fill="#2f6fde"/><rect x="10" y="14.4" width="7" height="1.8" rx=".9" fill="#2f6fde"/></svg>
-<div class="t"><b>Compositor</b><span id="sub">Posts da equipe no Discord</span></div>
+<img class="logo" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAALrElEQVR42uWbf3Bc1XXHP+fcu/qx+r2yLUu28C/8A6jDTKdNMbHJdFLACTHplJg4aQMlLgRqQkoKnYHpNECTyXSc6QwkgCExmGIGhkDSQJyagUKMJ2Q6cUNiiIwtbGNJMbYlWfZqLWl33723f7zdtYRsSmQJ28qd2Zn9493d93n33HO+59zzhBOOlQZ+4ABa5s1rtT5xZQh+OcLi4JkuQjlnwAiBrCgHCLwhopsjzT+3f/fuzvcyDB9ygt8xgGueO/cc6xO3C6wSlSkhAARC/OWMGSICCCIQfOgJ8FSk+bXv7tnTUWQ5GbAACriZcxZ+SWGtiKZ88BCCH3aNcGaNUPiAiKooIfjDHm7v2rvzkQK0L16jx0FWKuBa5yxYa0TXAynvoqiwpFr4nGmwwxdKCSF4F0VAyoiub52zYG28witL926G23vrrAVrjTG3eR9FBTsxZyjkyeFFFGJ0Y+zSmtpUdfro1hdixrYgJdjZ869VtRu8j/Ig9iwDPYmph0jVJryP/rbznfbHYKURQGbOnN8iVtsEqsNIUz/bhxeEAJkQ+fO7utr3KxDEcoeq1ga8n0SwABrwXlVrxXIHEKS1dWFL0NAmIrUFRyZMrhFACCGkxcv5KsZfZYzWQQiTELawgCEYo3Vi/FU2IMsJw2LZ5BwhBEJAliuBxRBkku3dUXsZghBYbAOhqahTJjGwhBAIhCYrImUfyiNWRSTWvMefbSCE2N689x+G7i6zEy3sjSrOewYHh8jlsjjnh7kLwRilrKyMiooKjFGc8xOaoEwYsLWGoWyOvkyGqmSSc+fNZdGiBcyadQ6phgYA+vqOsK+jg7d27mL37j0cGxiguqqKiopyosidHcCqSgiB3t7DzJw5k7/70rVcueLTLF58AeVlJ949uVyON3/bxvM/+SnPPPufdHR0UFdXh6qOu6lL6+wF42Y/xhgGBwcBuH71ddy85kaamqYd13ne430YYdKqgurxANHd3cP9Dz7MQw+vJwRPZWUlzrkzD9haQ39/hpaWZr5z779zybKPAeCcKzgrKSTrJwuS8ceYOIF77Rf/w8233EpHRyc1NTXjBj0uwMYYMpkM8+bN5emnHuec1laiKMIYc1LI91MIzjmstfxu/35Wff5aduzcSXVV1biY9ykDqyrZbJapU6aw6fkf0to6kyiKsNaOAvHeEwAtPISiNy6GrOGj+BvvvnuAyz91JT09vSQSiVP24Doems17z0PrvnNSWO99HKKMwRqDqqKqGGNKVhCHq+FbxJLP52luns71q68jk8lgjJ5eL22tpaenl1v/4WaWXPRnJ4VVVXK5HC++9DI/f+0XdHXtBwIzZrRw8ZKLuOzST1BeXl66drj1eO9ZsGA+xljGIzzbUxEVQ0NZWltn8NWvrBnhcIrDOYcxhhdfepm77/kmb7btIHiPFq7zzvHguu9x3nmL+Jd/voNPLr+MKIpKJh45R3lZGe/s68C56Pf2B+Nq0sYomUyGq1deRSrVUDLb98I+8uh/cPWqL7KrfTephnoaG1PU19VRX1dHKpWisbGRffs6+JtrVvP99Ruw1paAy8vK6O/v57HHNlJbW/u+nv4D33ddfeNdYyyCo6p8856v09Q0bYQzKsK+/MoWVl9/E7W1tZSXl+Gcw/vjIUhEyOZyZLNZoijiRz9+jp6eXurr60mn02zZspXVN6zh9V//BhHIZI6RSNhRljThXlpVGRwcZP655/LKf/9XyXuKSMmLZrM5/uLyK9i1q52qqqpRcVQ1tpCmpiaWLb2YhoYGQgik02lqaqqpqKigr68PVSWZTJbi+eYXXuTQoe4xe2w71v2bzeVYtGghiUSi4GwEQqykjDH8bMsW3nyzjVSqgSiKTgB7jI9dvIQH77+XlpbmD/zfmcwxHt/4JKlUw5jEyJiBvXPMOqe15HxUEyBCCDnA8OrWnxcOLMKouVEUUV9fx7oH7qO5eTr5fBQ/sPcZxQjQ2jqTEPyY9/IphaWGhnogIIkErvslCAEz7VIInq6uLowxo0KJqtLf388ly5bS3Dwd5xyJhP1A8d4YU/hPOU3CI3hAcAc2k3vrHoa2fZH83vUgCmLjivBJrWTMRwunT3ik00ch6iHf8QQceR0pn87Q9lsp006apjWSGYJUQ2D4VvPek0wm+eW2/+XQoW6mTZtKPp8vpZUi+r6Kqu/IkVOqN+pY5aQx8NvdR2DPv+IPbEIqmiE4tHwqUfs6rvvIj/jjhdV0H/VYM3JuImE5fLiPm9Z8teRxjTFYa08KW9yzHR2dpYfzoaywAM55xNbwidaX8IcESVSBj4CANdBztIyFzQP85C7la9+z/PA1JVUTz/Uhnl9dXc2WV7dy6fIVfPySpTQ01JMdytIyo4WvrLlxBGQxI/Pe07bjLcrKyj484FhgBD66UPnUhd24oYBoHBMTVuntGySf9wzlk1SXBzZ8LWLxLMO/PWNIWChPgPOxadfUVNPd3c3GJ57Eh8DR3sNsfGJDIZlwJYFRVHG72t9m1652Kioqxpwq6u8XjiByUF0Z2PiPeRqqLbkoEXtnI2QG8gwMREybmkQI5B0cG4TbVnkevy2iNhlID0DCUEgShMrKSiorK1ER7n/gPv76C6vw3o9QU0VR89zzm0in06MSlAkD9gHKEnDn1Y4p9ZDNx+UaVcFFnt7eQZqmJUuhSAWMCgfezbP8Tzyb7o746ILAwaOQyfRzuK+Pnp5eWpqb2fDIw/z9TTfg3MiMqQjb35/hyaeePqFqmzCTVoF8BA9sMrROhWUXejJp8D5w4NAAjakKrFWcDxAgYZXDfYNk855jAwlmTw08c2eObzydZGf6z5kzewZLllzEJy+/jKqqZGFldVTGZa3lgXUPs3v3XqZMaRyl3CZUS6vAsSxYha9/IeLGT3v6+z3HBhwN9WVEUUAEVIXBwYjeviFmtlTjfXwYa4xQWWnh/LXQ+JlR2dVIdeWw1vDr32znihV/dUpJw5jDkg9QVQEJC//0qGXNdy1iDNOnlpHNxbDFCkbP4UGmDzdxm8Bl+xiwF+DrLsdFeZxzJ8yli7CHuru5/strSnnyacmHvY8d2JRaePwV5cp7LDs6obYmdmohBA4cHCDVUEHCalyaFUPI9mCnfpyK8+9CbQXG2lGFvhBCQTcbDh46xOc+fw179rxDMpkclyKenkJTGJGLobfvFVbcneDHrym19ZDNOZJVCaqrEkQudjoEj1TOwM74LFp3IQRX0sShEHqiQgporWXbtl+x4jOfZfv2N6irO9PKtAq5CIZycOtfOu78nMN7YWAoFiIeC4OdJD5yH3b2DQQ3AFIeJx6F4l5JOvYdYd1D3+f+B9eRz0elXPiMK8QXs7vefrjiTz33fjmiqR7Sx5TaigGYexvMvhGoGjXXOceOHTt5ftNPefoHz7J7z17qz4ajFgBr4HA/nNsS+O5NERddEPhlm2fdq3+EVJ/H/DnTaWhIjThM2/HWTtrb3yad7qeqKkllZUXBmY3/Ydq4AxehM0OxovrGNRGPvmjZtnOICpMlPhQMI/Lj4nGptWbCj0snBDgGgSiK93ZNEpyPm+TeW6koFvQ+jANxABtCyE1EF0AsMiBpIJcHkfDexlZOQ2dLTgU5WHjqYQL6mfFh7NWN8bwVEUGQg4rwBkgotNhO1uFBAsIbKoTNImdkH/R4t5uIEDZrcPqsc/5owfAmY3NaABHn/NHg9Fnt7Ny5XyRs1LiS7iYhr1NVEQkbOzt37ldAQsS3vPdpQXWS7WUvqHrv0yHiW8QF5JXa1dX+O/C3iKoWVjlMDlMOLmbyt8SMK9VAW4CVJn1k6+u1talqY+2yELwr7Gk5m2GNsQnv3Lc797WvLXb+F9KUNmClSR/d+kJNfapa1S4lbjKOSu/JnC2gIThRNapGfXDf7nxn1+0FWP8H+RqPOcFkkz7S+6tkqu4p8ZoQmKuqVSAicuattIiIiIqqCIGeEMIjkeav2b/37Z/9fy9q8YfwKt7/AbxavHRSIE2uAAAAAElFTkSuQmCC">
+<div class="t"><b>Gambiarra</b><span id="sub">Posts da equipe no Discord</span></div>
 <span class="sp"></span>
 <div style="position:relative"><button class="ib" id="more" type="button" aria-label="Mais opções" aria-expanded="false"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg></button>
 <div class="menu" id="menu" hidden><button type="button" data-a="help">Como usar</button><button type="button" data-a="clear">Limpar campos</button><button type="button" data-a="raw">Editar texto final</button><button type="button" data-a="fix" id="fixtoggle">Correção automática: ligada</button><button type="button" data-a="team">Nomes da equipe</button><button type="button" data-a="hooks">Envio direto</button><button type="button" data-a="combo" id="combotoggle" hidden>Título e mensagem juntos: ligado</button><button type="button" data-a="detect">Detectar canal de novo</button><button type="button" data-a="install" hidden>Instalar como app</button><button type="button" data-a="perms" hidden>Permissões</button><button type="button" data-a="claude" id="clmenu" hidden>Chat de IA</button><button type="button" data-a="update" id="updmenu" hidden>Procurar atualização</button></div></div>
@@ -242,6 +246,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .md ul,.md ol{margin:0;padding-left:20px}
 .md .subt{font-size:11px;color:var(--mute)}
 .empty{color:var(--mute);font-size:13px}
+.role{background:rgba(88,101,242,.3);color:#c9cdfb;border-radius:4px;padding:0 3px;font-weight:600}
+.ment{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:1px solid var(--line);font-size:12.5px;color:var(--mute);cursor:pointer}
+.ment input{accent-color:var(--acc2);margin:0}
 .imgs{display:flex;flex-wrap:wrap;gap:6px;padding:8px 12px 10px;border-top:1px solid var(--line)}
 .imgs .im{position:relative;width:56px;height:56px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:var(--card)}
 .imgs img{width:100%;height:100%;object-fit:cover;display:block}
@@ -254,6 +261,7 @@ body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.1
 <div class="ph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M2 4h12M2 8h12M2 12h7"/></svg><span>Prévia</span><span class="fixst" id="fixst"></span><span class="sp"></span><button type="button" id="editbtn">Editar</button></div>
 <div class="bd"><div class="ptitle" id="ptitle" hidden></div><div class="ptags" id="ptags" hidden></div><div class="md" id="prev"></div><textarea class="raw" id="raw" hidden aria-label="Texto final"></textarea></div>
 <div class="imgs" id="imgs" hidden></div>
+<label class="ment" id="ment" hidden><input type="checkbox" id="mentck"><span id="mentlb"></span></label>
 </div>
 
 <style>
@@ -428,7 +436,7 @@ const grow=el=>{el.style.height='auto';el.style.height=Math.min(360,el.scrollHei
 const growAll=()=>$('form').querySelectorAll('textarea').forEach(grow);
 function mdHtml(s){
  const out=[];let list=null;
- const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>');
+ const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/&lt;@&amp;(\d{15,25})&gt;/g,(_,id)=>`<span class="role">@${esc(roleName(id))}</span>`);
  const close=()=>{if(list){out.push(`</${list}>`);list=null}};
  for(const ln of s.split('\n')){
   let m;
@@ -483,7 +491,7 @@ function fixLine(ln){
  return pre+body;
 }
 const fixText=t=>FIX.on&&t?t.split('\n').map(fixLine).join('\n'):t;
-const finalBody=()=>rawOverride??fixText(genBody());
+const finalBody=()=>{if(rawOverride!=null)return rawOverride;const b=fixText(genBody()),m=b?mentionLine():'';return m?b+'\n'+m:b};
 const finalTitle=()=>fixText(genTitle());
 function fixState(){
  const el=$('fixst');if(!el)return;
@@ -499,6 +507,7 @@ function setStatus(msg,ms){$('status').textContent=msg;statusLock=ms?Date.now()+
 function update(){
  const t=tpl(),v=vals(),miss=missing();
  document.querySelectorAll('.f[data-f]').forEach(el=>el.classList.toggle('bad',miss.includes(el.dataset.f)&&el.dataset.touched==='1'));
+ const mk=mentionKeys();$('ment').hidden=!mk.length||rawOverride!=null;$('mentck').checked=mentionOn();$('mentlb').textContent='Marcar '+mk.map(k=>'@'+k).join(' ');
  const title=finalTitle(),tg=t.tags(v),body=finalBody();
  const nt=needsTitle(t,v),combo=nt&&D.combo;
  $('ptitle').hidden=!nt;$('kind').textContent=kindOf(t,v);
@@ -514,7 +523,7 @@ function update(){
  if(tgt)$('main').disabled=!(body||ni)||nt&&(!title||!body);
  const n=body.length,over=n>2000&&nt&&!tgt;$('count').textContent=[ni?plural(ni):'',!body?'':np>1?`${np} mensagens`:`${n}/2000`].filter(Boolean).join(' · ');$('count').className=over?'over':'';
  fixState();
- if(Date.now()>statusLock)$('status').textContent=over?'Passou de 2000 caracteres: o post de fórum precisa caber em uma mensagem pra colar.':np>1&&!tgt?'Texto longo: dividido em '+np+' mensagens. Cole uma de cada vez.':title.length>100?'Título passou de 100 caracteres: o Discord corta.':body&&miss.length?'Faltam campos com *.':tgt?'Envia direto no canal, como Compositor.':ni&&!(D.paste&&D.plat==='win32')?'As imagens não vão junto no copiar: anexe no Discord na mão.':combo?'No Discord: clique em Nova postagem e depois cole.':nt?'Cole o título e depois a mensagem.':isReply(t,v)?'No Discord: abra o post do addon e cole na resposta.':'Você confere e envia no Discord.';
+ if(Date.now()>statusLock)$('status').textContent=over?'Passou de 2000 caracteres: o post de fórum precisa caber em uma mensagem pra colar.':np>1&&!tgt?'Texto longo: dividido em '+np+' mensagens. Cole uma de cada vez.':title.length>100?'Título passou de 100 caracteres: o Discord corta.':body&&miss.length?'Faltam campos com *.':tgt?'Envia direto no canal, como Gambiarra.':ni&&!(D.paste&&D.plat==='win32')?'As imagens não vão junto no copiar: anexe no Discord na mão.':combo?'No Discord: clique em Nova postagem e depois cole.':nt?'Cole o título e depois a mensagem.':isReply(t,v)?'No Discord: abra o post do addon e cole na resposta.':'Você confere e envia no Discord.';
 }
 const save=()=>S.set('drafts',drafts);
 let undoData=null,undoTimer=0;
@@ -595,7 +604,7 @@ function aiRules(){
   if(t.daily)PEOPLE.forEach(p=>fs.push(`fr_${p} (área do dia de ${p}, uma ou duas palavras)`,`it_${p} (o que ${p} fez, um item por linha, começando com verbo)`));
   return`- ${t.id}: ${t.label}${t.ch?' no canal #'+t.ch:' em qualquer canal'}. Campos: ${fs.join('; ')}`}).join('\n');
  const t=tpl(),d=drafts[t.id]||{};
- return`Você é o assistente do Compositor, um app que monta posts de Discord para uma equipe de addons de Minecraft Bedrock (${PEOPLE.join(', ')}). Quem fala com você é ${S.get('who','')||'alguém da equipe'}. Hoje é ${today()}.
+ return`Você é o assistente do Gambiarra, um app que monta posts de Discord para uma equipe de addons de Minecraft Bedrock (${PEOPLE.join(', ')}). Quem fala com você é ${S.get('who','')||'alguém da equipe'}. Hoje é ${today()}.
 
 Seu trabalho: transformar o que a pessoa conta em um post no padrão da equipe, preenchendo os campos de UM dos modelos abaixo. O app formata e envia; você só escolhe o modelo e escreve os valores.
 
@@ -688,7 +697,7 @@ async function initAI(){
 function showHelp(){
  const app=!!D.api,st=app?[
   ['Abra o canal no Discord','Em fórum, clique em Nova postagem antes.'],
-  ['Aperte Ctrl + Shift + Espaço','O Compositor abre por cima, já no canal certo.'],
+  ['Aperte Ctrl + Shift + Espaço','O Gambiarra abre por cima, já no canal certo.'],
   D.api.native&&!AI.on?['Preencha os campos','Escolha o canal e escreva o que fez. A prévia mostra como vai ficar no Discord.']:['Conte pro Claude ou preencha os campos','No topo, escreva o que você fez e o Claude preenche no padrão. Ou preencha na mão, sem gastar seu plano.'],
   ['Confira a prévia e aperte Ctrl + Enter','Ele envia ou cola no Discord, conforme o canal.']
  ]:[
@@ -700,7 +709,7 @@ function showHelp(){
  $('helpsteps').innerHTML=st.map(([a,b])=>`<li><div><b>${esc(a)}</b><span>${esc(b)}</span></div></li>`).join('');
  if(!$('help').open)$('help').showModal();
 }
-const HOOK_CH=['avisos','daily-notes','ideias','referencias','game-design','qa-registros','changelog','equipes'];
+const HOOK_CH=['avisos','daily-notes','ideias','referencias','game-design','demandas','qa-registros','changelog','equipes'];
 const HOOK_RE=/^https:\/\/(?:(?:canary|ptb)\.)?discord(?:app)?\.com\/api\/(?:v\d+\/)?webhooks\/\d{5,25}\/[A-Za-z0-9_-]{20,120}$/;
 let hooks=S.get('hooks',{}),threads=S.get('threads',{}),lastSent=null,sentTimer=0;
 const b64=str=>{const u=new TextEncoder().encode(str);let o='';for(let i=0;i<u.length;i+=0x8000)o+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(o)};
@@ -763,15 +772,31 @@ async function httpFiles(url,body,files){
  }catch(e){return{ok:false,code:0}}
 }
 const httpErr=c=>c===404||c===401?'Esse webhook não existe mais. Cadastre o link de novo em Envio direto.':c===429?'O Discord pediu pra esperar um pouco. Tente de novo em alguns segundos.':c===413?'Grande demais pro envio direto: o Discord aceita até 10 MB por imagem. Diminua ou use Copiar.':c===400?'O Discord recusou a mensagem. Confira título e texto.':'Não consegui falar com o Discord. Confira a internet.';
-function hookIcon(){
- const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');
- g.fillStyle='#2f6fde';g.fillRect(0,0,128,128);
- g.fillStyle='#ffffff';g.beginPath();g.roundRect(28,32,72,48,11);g.fill();
- g.beginPath();g.moveTo(42,78);g.lineTo(42,99);g.lineTo(61,79);g.closePath();g.fill();
- g.fillStyle='#2f6fde';[[41,46,46],[41,61,31]].forEach(([x,y,w])=>{g.beginPath();g.roundRect(x,y,w,8,4);g.fill()});
- return c.toDataURL('image/png');
+const BRAND='Gambiarra',AVATAR='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGAAAABgCAMAAADVRocKAAAAkFBMVEX////+/v////7+/v79/v79/f38/f38/P38/Pz7+/z8/Pn08efi1rb9vyDpvE32uSH1uSP1uCH1uCD2uB3ruDf0tyDztBjWsFLPmRiTkIiDe2Zpa29ZV1FJSEUwMTEhJCkgIykgIyggIiYfIigeIScfISYeICYdICYcICYaHiUXGyIUFx4QFiERFBoOExsMDxZskJXNAAAEXElEQVR42u2Ya3eqOhCGY9McuQRFKyzZXJJK2HLn//+7MwFErIDXfthrMV+07eo8ybwzk2TQ8ZcNzYAZMANmwAyYATNgBlyZCEPOw1D8CkBwJpIsK4osSwTn4s2AkCdFlQa+73meH6RVmfLwjYAwzMrAdaiuIjBFp44blEX4/SaA4FnmObr0jTAhuP6iO15W3BOo2wCelD4Fl0QhuHaOMXyFT+qVCX8dwDLmYISVZuGd1b9wWMFeBbDK18EbGjBA6H7FXgOwytWQikZMRapb8VcA4B+h/9CogeK3COiWf4LRhOElcgv+LIBnvoZJz92CKGAXyE+sBal4DiASpqOef9JJrZC+Ds6k0BMAXjk9fWUmEahhqGelzqAul+hkjMYBYeaf14ywLF5fFGVVHH1Z1uR1QEFRByBIdViVQdPj38esEo56IjwdojDzFuTsH0oqZm0DDVksy09thFH8LHwGIBVQzv6DkvVyRbAi0JFMKegX5VNpKlLw0CqJieqX7KK/cpbWHRCEyRjY98MAXrqdjssfYeZpWVVFVfmu47IKvsNP4lEAq5yF2gWIxWcHQsjDR5oL9sdpvo4W23iI6GkHyo8NZO3h0zc9+fsYQCS1BB8f0B+w2s+TsHCAqaiXpo/2CzRaZUqtMZYREnH3h+/CQ+rn1Q4Wo7k6CvDgaMS6JlsELcKe+A6+Ph8I8sbKeQTAYaHQNelORxpI0PvnhPYbYAdwnwFodGWb9BNflFL8HoAMEdJt2/yyKep3M17SgRP68RBJkTXdNLemaa9oEl1sTR045B4VWXaKlbWVZto7Pz9E12na7+UPp+kxyunO3jSEL8vL48MJPVBoBNH4wVYRhd7KrHdgrW1rbezj9Ew4tQqtO9UmWuow4G+S742T//3asox9kB9+NDuXLDvA+OVlEBDFgQ9ua//W3lrDp2H5eRT12jXcOBando4mbhbDAFj/upF4vbdbkuHlSbeJ+sC561geAsQs6QK037ekzcbYs0YIwUTl9+ptogoGAVESXPkHKexGCMZFWiVu78a0RHTi6jW0gyiVBKsWeNsYSAGhMiBfyyINXIp6/UKZ2sCwBoecSULjtSeFzFeHUuimS9zzT6eO/eE0PSS5Z6w3dusfgtMEDfJ1pV1eHclEFU8VWpT7EJH1uRbatrHStYvLL14S77mb3SFvhGj8WzVgs7VX6OPyJQU1xp67vh9SSNYtENbbVorN147quL9+Qi5Po8du14c497YQ+lOtyQD9fELhl55QURsmuxFga+5W/fjD8nXvlv8bb7QmX1uBv3baWQAsM8kJXn7GHpL0z6kt2TsNfzR3VXnphYd4kb7+EG/zdbuxTCqfHWDNVY566ZtGCa0QhkFpe5LVw5CiELeXf98w5JAeoXvvvQzGOZ7rwjgnLmGcc5f7+8Y5Ml+NIOdRCvMomEilx3cPpCBf/QBOGwFPNJip/cZIDco6+t2hYBTNc9MZMANmwAyYATPgnwb8D3v5yccFby2XAAAAAElFTkSuQmCC',APPICON='data:image/png;base64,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';
+const hookIcon=()=>AVATAR;
+const sendName=()=>{const w=String(S.get('who','')||'').slice(0,32);return w?BRAND+' · '+w:BRAND};
+async function rebrandHooks(){
+ if(S.get('brand','')===BRAND||!canSend())return;
+ const list=Object.values(hooks).filter(h=>h&&HOOK_RE.test(h.url));
+ if(!list.length){S.set('brand',BRAND);return}
+ let ok=0;for(const h of list){const r=await http('PATCH',h.url,{name:BRAND,avatar:hookIcon()});if(r&&r.ok)ok++}
+ if(ok===list.length)S.set('brand',BRAND);
 }
-const sendName=()=>{const w=String(S.get('who','')||'').slice(0,32);return w?'Compositor · '+w:'Compositor'};
+const ROLE_KEYS=['Arte','Build','Dev','QA','Ideias','Changelog','Avisos'];
+let roles=(o=>{const r={};for(const k of ROLE_KEYS)if(o&&/^\d{15,25}$/.test(String(o[k]||'')))r[k]=String(o[k]);return r})(S.get('roles',{}));
+const AREA_ROLE={arte:'Arte',build:'Build',dev:'Dev'};
+function mentionKeys(){
+ const t=tpl(),v=vals();let k=[];
+ if(t.id==='ideias')k=['Ideias'];
+ else if(t.id==='qareg')k=['QA'];
+ else if(t.id==='log')k=['Changelog'];
+ else if(t.id==='dem')k=[AREA_ROLE[v.area]];
+ else if(t.id==='livre'&&D.detCh==='avisos')k=['Avisos'];
+ return k.filter(x=>x&&roles[x]);
+}
+const mentionOn=()=>!S.get('nomention',{})[cur];
+const mentionLine=()=>mentionOn()?mentionKeys().map(k=>`<@&${roles[k]}>`).join(' '):'';
+const roleName=id=>ROLE_KEYS.find(k=>roles[k]===id)||'cargo';
 function sendTarget(){
  if(!canSend()||!S.get('send',true))return null;
  const t=tpl(),ch=t.id==='livre'?D.detCh:t.ch;
@@ -831,9 +856,9 @@ async function unsend(){
 }
 function renderHooks(){
  const on=canSend();
- $('hkhow').textContent=on?'No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.':'O envio direto funciona no app instalado no Windows, com as permissões ativadas. Sem isso o Compositor continua copiando e colando.';
+ $('hkhow').textContent=on?'No Discord: Config. do servidor, Integrações, Webhooks. Abra o webhook do canal, clique em "Copiar URL do webhook" e cole aqui na linha do mesmo canal.':'O envio direto funciona no app instalado no Windows, com as permissões ativadas. Sem isso o Gambiarra continua copiando e colando.';
  $('hkrows').innerHTML=HOOK_CH.map(ch=>hooks[ch]?`<div class="r"><b>#${ch}</b><span class="st good">Conectado</span><button type="button" class="lk" data-rm="${ch}">Remover</button></div>`:`<div class="r"><b>#${ch}</b><input type="password" autocomplete="off" spellcheck="false" data-hk="${ch}" aria-label="Link do webhook de ${ch}" placeholder="Cole o link do webhook"${on?'':' disabled'}><span class="st" id="hkst_${ch}"></span></div>`).join('');
- $('hkwho').value=S.get('who','');$('hkwholist').innerHTML=PEOPLE.map(p=>`<option value="${esc(p)}">`).join('');
+ $('hkroles').textContent=ROLE_KEYS.filter(k=>roles[k]).map(k=>'@'+k).join(', ')||'nenhum configurado (chegam pelo código de configuração)';$('hkwho').value=S.get('who','');$('hkwholist').innerHTML=PEOPLE.map(p=>`<option value="${esc(p)}">`).join('');
 }
 const hookBusy=new Set();
 async function addHook(ch,raw){
@@ -850,7 +875,7 @@ async function addHook2(ch,url,st){
  if(dup){st.className='st bad';st.textContent='É o de #'+dup;return}
  hooks[ch]={url,cid:r.cid};S.set('hooks',hooks);renderHooks();update();
  $('hknote').textContent='#'+ch+' conectado.';
- http('PATCH',url,{name:'Compositor',avatar:hookIcon()});
+ http('PATCH',url,{name:BRAND,avatar:hookIcon()});
 }
 function showTeam(){$('teamta').value=PEOPLE.join('\n');$('teamnote').textContent='';if(!$('team').open)$('team').showModal();$('teamta').focus()}
 function saveTeam(){
@@ -862,8 +887,8 @@ function saveTeam(){
 }
 function showHooks(){renderHooks();$('hknote').textContent='';if(!$('hooks').open)$('hooks').showModal()}
 async function exportHooks(){
- if(!Object.keys(hooks).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
- const code='CMP1:'+b64(JSON.stringify({hooks,threads,people:PEOPLE}));
+ if(!Object.keys(hooks).length&&!Object.keys(roles).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
+ const code='CMP1:'+b64(JSON.stringify({hooks,threads,people:PEOPLE,roles}));
  $('hknote').textContent=await clip(code)?'Configuração copiada. Mande em privado pra equipe.':'Não deu pra copiar.';
 }
 function importHooks(txt){
@@ -871,13 +896,16 @@ function importHooks(txt){
  const m=/CMP1:([A-Za-z0-9+/=]+)/.exec(txt);
  if(!m){$('hknote').textContent='Não achei uma configuração válida no que foi colado.';return}
  try{
-  const o=JSON.parse(unb64(m[1])),h={};
+  const o=JSON.parse(unb64(m[1])),h={},rl={};
   for(const ch of HOOK_CH){const x=o.hooks&&o.hooks[ch];if(x&&HOOK_RE.test(x.url))h[ch]={url:x.url,cid:String(x.cid||'').replace(/\D/g,'')}}
-  if(!Object.keys(h).length)throw 0;
-  hooks={...hooks,...h};S.set('hooks',hooks);
+  for(const k of ROLE_KEYS){const id=String((o.roles&&o.roles[k])||'');if(/^\d{15,25}$/.test(id))rl[k]=id}
+  const nh=Object.keys(h).length,nr=Object.keys(rl).length;
+  if(!nh&&!nr)throw 0;
+  if(nh){hooks={...hooks,...h};S.set('hooks',hooks)}
+  if(nr){roles={...roles,...rl};S.set('roles',roles)}
   if(o.threads&&typeof o.threads==='object'){for(const[k,x]of Object.entries(o.threads))if(/^\d{5,25}$/.test(x))threads[String(k).slice(0,120)]=x;S.set('threads',threads)}
   if(!PEOPLE.length&&Array.isArray(o.people)){setPeople(o.people);renderForm()}
-  renderHooks();update();$('hknote').textContent=Object.keys(h).length+' canais conectados.';
+  renderHooks();update();$('hknote').textContent=[nh?nh+(nh===1?' canal conectado':' canais conectados'):'',nr?nr+(nr===1?' cargo configurado':' cargos configurados'):''].filter(Boolean).join(' e ')+'.';
  }catch(e){$('hknote').textContent='Essa configuração está quebrada. Peça de novo.'}
 }
 function syncCombo(){D.combo=D.paste&&D.plat==='win32'&&S.get('combo',true);const b=$('combotoggle');b.hidden=!(D.paste&&D.plat==='win32');b.textContent='Título e mensagem juntos: '+(S.get('combo',true)?'ligado':'desligado');update()}
@@ -910,14 +938,6 @@ async function onKey(){
  await D.api.window.show().catch(()=>{});
  setTimeout(()=>{const el=AI.on?$('aiin'):$('form').querySelector('input:not([type=date]),textarea');if(el)el.focus()},80);
 }
-function drawIcon(){
- const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');
- g.fillStyle='#2f6fde';g.beginPath();g.roundRect(0,0,256,256,60);g.fill();
- g.fillStyle='#fbfbfd';g.beginPath();g.roundRect(56,64,144,96,22);g.fill();
- g.beginPath();g.moveTo(84,156);g.lineTo(84,198);g.lineTo(122,158);g.closePath();g.fill();
- g.fillStyle='#2f6fde';[[82,92,92],[82,122,62]].forEach(([x,y,w])=>{g.beginPath();g.roundRect(x,y,w,15,7.5);g.fill()});
- return c.toDataURL('image/png');
-}
 async function applyPerms(st){
  if(!D.sized){D.sized=true;D.api.window.place({width:1120,height:820}).catch(()=>{})}
  D.full=st['full-access']==='granted';
@@ -932,7 +952,7 @@ async function applyPerms(st){
  else if(denied.length){$('setup').hidden=false;$('setupmsg').textContent=(denied.includes('shortcuts')?'O atalho global':'A colagem automática')+' está desligado. O app funciona copiando.';$('setupbtn').textContent='Permissões';$('setupbtn').dataset.a='manage'}
  else $('setup').hidden=true;
  update();
- if(D.full)detect();
+ if(D.full){detect();rebrandHooks().catch(()=>{})}
 }
 function showUpdate(u){
  const bar=$('upd'),btn=$('updbtn');if(!u)return;
@@ -954,8 +974,9 @@ async function initNative(n){
   return ok};
  D.showCl=()=>{$('clnote').textContent='';if(!$('cl').open)$('cl').showModal()};
  $('clok').addEventListener('click',()=>$('cl').close());
+ $('clcopy').addEventListener('click',async()=>{$('clnote').textContent=await clip('irm https://claude.ai/install.ps1 | iex')?'Comando copiado. Cole no PowerShell.':'Não deu pra copiar.'});
  $('clre').addEventListener('click',async()=>{$('clnote').textContent='Procurando...';const ok=showCl(await n.ai.recheck().catch(()=>null));$('clnote').textContent=ok?'Achei. O chat já está no topo.':'Ainda não achei. Confira se o Claude Code ou o Codex está instalado e logado.'});
- $('clpick').addEventListener('click',async()=>{$('clnote').textContent='';const r=await n.ai.pick().catch(()=>null);if(!r||r.cancelled)return;const ok=showCl(r);$('clnote').textContent=r.rejected?'Esse arquivo não serve. Escolha o claude.exe ou o codex.exe (ou .cmd).':ok?'Conectado por esse arquivo.':'Não consegui usar esse arquivo.'});
+ $('clpick').addEventListener('click',async()=>{$('clnote').textContent='';const r=await n.ai.pick().catch(()=>null);if(!r||r.cancelled)return;const ok=showCl(r);$('clnote').textContent=r.reason==='desktop'?'Esse é o app do Claude de conversar. O chat precisa do Claude Code, que é outro programa: veja acima como instalar.':r.rejected?'Esse arquivo não serve. Escolha o claude.exe do Claude Code ou o codex.exe.':ok?'Conectado por esse arquivo.':'Não consegui usar esse arquivo.'});
  n.ai.status().then(showCl).catch(()=>{});
  $('updbtn').addEventListener('click',()=>{const a=$('updbtn').dataset.a;$('updbtn').disabled=true;(a==='download'?n.update.download():a==='install'?n.update.install():n.update.check()).then(u=>{if(u)showUpdate(u)}).catch(()=>{$('updbtn').disabled=false})});
  showUpdate(await n.update.state().catch(()=>null));
@@ -975,7 +996,7 @@ async function initDesktop(){
  }
  D.api=d;document.documentElement.classList.add('is-app');
  if(d.native)initNative(d.native).catch(()=>{});
- d.app.dock.setIcon(drawIcon()).catch(()=>{});
+ d.app.dock.setIcon(APPICON).catch(()=>{});
  D.plat=await d.os.platform().catch(()=>'');
  await applyPerms(await d.permissions.state().catch(()=>({})));
 }
@@ -1042,6 +1063,7 @@ $('hkrows').addEventListener('change',e=>{const el=e.target;if(el.dataset.hk)add
 const cleanWho=x=>String(x||'').replace(/[@#:`\n\r]/g,'').replace(/\s+/g,' ').trim().slice(0,32);
 $('hkwho').addEventListener('input',e=>{const w=cleanWho(e.target.value);if(/discord|clyde|everyone|\bhere\b/i.test(w)){$('hknote').textContent='O Discord não aceita esse nome em webhook. Escolha outro.';return}$('hknote').textContent='';S.set('who',w)});
 $('hkwho').addEventListener('change',e=>{e.target.value=S.get('who','')});
+$('mentck').addEventListener('change',e=>{const o=S.get('nomention',{});if(e.target.checked)delete o[cur];else o[cur]=1;S.set('nomention',o);hideSent();update()});
 $('teamok').addEventListener('click',saveTeam);$('teamta').addEventListener('input',()=>{$('teamnote').textContent=''});
 $('form').addEventListener('click',e=>{if(e.target.closest('[data-team]'))showTeam()});
 $('hkexp').addEventListener('click',exportHooks);

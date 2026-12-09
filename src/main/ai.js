@@ -3,7 +3,7 @@ const path = require('path');
 const os = require('os');
 const fs = require('fs/promises');
 
-const ROLE = 'Voce e o assistente do Compositor, um app que monta posts de Discord. Responda somente com texto, seguindo as regras da mensagem. Nao use ferramentas.';
+const ROLE = 'Voce e o assistente do Gambiarra, um app que monta posts de Discord. Responda somente com texto, seguindo as regras da mensagem. Nao use ferramentas.';
 const TIMEOUT = 120000;
 const EDITORS = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'];
 const WIN = process.platform === 'win32';
@@ -40,6 +40,7 @@ async function claudeCandidates() {
   if (WIN) {
     list.push(path.join(home, '.local', 'bin', 'claude.exe'), path.join(home, '.claude', 'local', 'claude.exe'));
     if (process.env.APPDATA) list.push(path.join(process.env.APPDATA, 'npm', 'claude.cmd'));
+    if (process.env.LOCALAPPDATA) list.push(path.join(process.env.LOCALAPPDATA, 'Microsoft', 'WinGet', 'Links', 'claude.exe'));
   } else {
     list.push(path.join(home, '.local', 'bin', 'claude'), '/usr/local/bin/claude');
   }
@@ -82,9 +83,23 @@ const providerOf = (file) => {
   return base === 'claude' || base === 'codex' ? base : null;
 };
 
-const works = (cmd) => new Promise((resolve) => {
-  exec(`"${cmd}" --version`, { timeout: 10000, windowsHide: true }, (err) => resolve(!err));
+const SIGNATURE = { claude: /claude code/i, codex: /codex/i };
+
+const works = (cmd, provider) => new Promise((resolve) => {
+  exec(`"${cmd}" --version`, { timeout: 10000, windowsHide: true }, (err, stdout) => {
+    resolve(!err && SIGNATURE[provider].test(String(stdout || '')));
+  });
 });
+
+async function isDesktopApp(file) {
+  if (/[\\/](AnthropicClaude|WindowsApps)[\\/]/i.test(file)) return true;
+  try {
+    await fs.access(path.join(path.dirname(file), 'resources', 'app.asar'));
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const configFile = (dataDir) => path.join(dataDir, 'claude.json');
 
@@ -98,9 +113,9 @@ async function find() {
   if (found) return found;
   if (!probing) {
     probing = (async () => {
-      if (manual && providerOf(manual) && await works(manual)) return { provider: providerOf(manual), cmd: manual };
+      if (manual && providerOf(manual) && await works(manual, providerOf(manual))) return { provider: providerOf(manual), cmd: manual };
       for (const provider of PROVIDERS) {
-        for (const cmd of await provider.candidates()) if (await works(cmd)) return { provider: provider.id, cmd };
+        for (const cmd of await provider.candidates()) if (await works(cmd, provider.id)) return { provider: provider.id, cmd };
       }
       return null;
     })();
@@ -125,7 +140,9 @@ async function recheck(dataDir) {
 async function setManual(dataDir, file) {
   const full = path.resolve(String(file || ''));
   const provider = providerOf(full);
-  if (!provider || !(await works(full))) return describe(found, { rejected: true });
+  if (!provider) return describe(found, { rejected: true });
+  if (await isDesktopApp(full)) return describe(found, { rejected: true, reason: 'desktop' });
+  if (!(await works(full, provider))) return describe(found, { rejected: true });
   manual = full;
   found = { provider, cmd: full };
   try {

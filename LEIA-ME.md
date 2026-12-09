@@ -1,14 +1,14 @@
-# Compositor
+# Gambiarra
 
 Monta os posts da equipe no padrão de cada canal do Discord e envia direto ou cola pra você.
 
 ## Instalar
 
 1. Abra a página de **Releases** deste repositório.
-2. Baixe o `Compositor-Setup-x.y.z.exe` da versão mais nova e abra.
+2. Baixe o `Gambiarra-Setup-x.y.z.exe` da versão mais nova e abra.
 3. O Windows pode avisar que o app é desconhecido: clique em **Mais informações** e depois em **Executar assim mesmo**.
 
-Depois de instalado, `Ctrl + Shift + Espaço` abre o Compositor por cima de qualquer janela.
+Depois de instalado, `Ctrl + Shift + Espaço` abre o Gambiarra por cima de qualquer janela.
 
 ## Atualizar
 
