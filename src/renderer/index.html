@@ -632,6 +632,8 @@ Regras:
 - Tags do fórum: o app não consegue marcar as tags; ele mostra quais marcar depois de enviar.
 - Na Demanda, o campo data é o dia em que a demanda foi passada; se a pessoa não disser, use hoje.
 
+Addons que já têm post no fórum: changelog: ${knownPosts('changelog').join(', ')||'nenhum'}; qa-registros: ${knownPosts('qa-registros').join(', ')||'nenhum'}. No Changelog e no QA registro, o campo modo decide onde vai: se o addon já está nessa lista, use sempre o modo de resposta no post (o primeiro da lista de opções) e escreva o nome do addon igual ao da lista; só use o modo de post novo quando o addon ainda não tem post.
+
 Modelo aberto agora: ${t.id}. Campos já preenchidos: ${JSON.stringify(d).slice(0,3000)}`;
 }
 const aiSplit=txt=>{const m=/\`\`\`(?:post|json)?\s*(\{[\s\S]*\})\s*(?:\`\`\`|$)/.exec(txt);const i=txt.indexOf('\`\`\`');return{text:(i<0?txt:txt.slice(0,i)).trim(),json:m?m[1]:''}};
@@ -814,23 +816,34 @@ function sendTarget(){
 const threadKey=(ch,addon)=>ch+'|'+String(addon||'').trim().toLowerCase();
 function replyThread(t,v){
  const m=/channels\/\d+\/(\d{5,25})/.exec(v.post||'')||/^\s*(\d{15,25})\s*$/.exec(v.post||'');
- return m?m[1]:threads[threadKey(t.ch,v.addon)]||'';
+ return m?m[1]:threadFor(t.ch,v.addon);
 }
+const normAddon=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\badd[\s-]?ons?\b/g,' ').replace(/[^a-z0-9]+/g,'');
+function threadFor(ch,addon){
+ const exact=threads[threadKey(ch,addon)];if(exact)return exact;
+ const want=normAddon(addon);if(want.length<3)return'';
+ for(const[k,id]of Object.entries(threads)){const i=k.indexOf('|');if(i>0&&k.slice(0,i)===ch&&normAddon(k.slice(i+1))===want)return id}
+ return'';
+}
+const knownPosts=ch=>Object.keys(threads).filter(k=>k.startsWith(ch+'|')).map(k=>k.slice(ch.length+1)).filter(Boolean);
 function hideSent(){clearTimeout(sentTimer);lastSent=null;$('undo').hidden=true;$('undo').textContent='Desfazer'}
 async function sendDirect(tg){
  const t=tpl(),v=vals(),body=finalBody(),title=finalTitle();
  if(!body&&!imgs.length)return;
  const ps=body?partsOf(body):[''];
- const flat=t.id==='eq'?{flags:4}:{};const payload={content:ps[0],username:sendName(),...flat};let url=tg.url+'?wait=true',thread='';
+ const flat=t.id==='eq'?{flags:4}:{};const payload={content:ps[0],username:sendName(),...flat};let url=tg.url+'?wait=true',thread='',moved=false;
  if(t.id==='livre'&&(v.titulo||'').trim())payload.thread_name=fixText(v.titulo.trim()).slice(0,100);
  if(t.forum){
   if(isReply(t,v)){
    thread=replyThread(t,v);
-   if(!thread){setStatus('Pra enviar direto, cole o link do post do addon em Mais detalhes. Ou use Copiar.',9000);if(!S.get('more',false)){S.set('more',true);renderForm();update()}return}
+   if(!thread){setStatus(`Não achei o post de "${String(v.addon||'').trim()||'esse addon'}" em #${t.ch}. Se ainda não existe, troque "Onde vai" para post novo. Se existe, cole o link dele em Mais detalhes.`,12000);if(!S.get('more',false)){S.set('more',true);renderForm();update()}return}
    url+='&thread_id='+thread;
   }else{
    if(!title){setStatus('Falta o título do post.',4000);return}
-   payload.thread_name=title.slice(0,100);
+   const had=(t.id==='log'||t.id==='qareg')?threadFor(t.ch,v.addon):'';
+   if(had&&t.id==='log'){thread=had;url+='&thread_id='+had;moved=true}
+   else if(had){setStatus('Esse addon já tem post em #'+t.ch+'. Troque "Onde vai" para registro de teste, pra responder nele.',9000);return}
+   else payload.thread_name=title.slice(0,100);
   }
  }
  $('main').disabled=true;setStatus(imgs.length?`Enviando com ${plural(imgs.length)}...`:'Enviando...',100000);
@@ -842,8 +855,9 @@ async function sendDirect(tg){
   if(!st){setStatus('Não consegui preparar as imagens pra enviar. Tente de novo.',8000);update();return}
   r=await httpFiles(url,payload,st);await cleanStaged()}
  else r=await http('POST',url,payload);
+ if(!r.ok&&thread&&(r.code===404||r.code===400)&&!/\d/.test(v.post||'')){for(const k of Object.keys(threads))if(threads[k]===thread)delete threads[k];S.set('threads',threads);setStatus('O post desse addon não existe mais no Discord. Esqueci ele: envie de novo como post novo.',10000);update();return}
  if(!r.ok){setStatus(r.code===400&&t.id==='livre'?(payload.thread_name?'O Discord recusou. Se o canal não for fórum, apague o Título em Mais detalhes.':'O Discord recusou. Se o canal for fórum, preencha o Título em Mais detalhes.'):httpErr(r.code),10000);if(r.code===400&&t.id==='livre'&&!S.get('more',false)){S.set('more',true);renderForm()}update();return}
- if(t.forum&&!isReply(t,v)&&r.cid){threads[threadKey(t.ch,v.addon||title)]=r.cid;S.set('threads',threads)}
+ if(t.forum&&!isReply(t,v)&&!moved&&r.cid){threads[threadKey(t.ch,v.addon||title)]=r.cid;S.set('threads',threads)}
  const sent=[{id:r.id,thread}];let failed=0;
  if(ps.length>1){const th=payload.thread_name?r.cid:thread;
   for(let i=1;i<ps.length;i++){setStatus(`Enviando ${i+1} de ${ps.length}...`,20000);await sleep(700);
@@ -854,7 +868,7 @@ async function sendDirect(tg){
  flash($('main'));hideUndo();
  const tags=t.tags(v);
  if(failed){setStatus(`Parei na mensagem ${failed+1} de ${ps.length}: ${httpErr(0)} As ${failed} primeiras foram enviadas.`,15000);update();return}
- setStatus(`${ps.length>1?ps.length+' mensagens enviadas':'Enviado'} em #${tg.ch}${imgs.length?', com '+plural(imgs.length):''}.${payload.thread_name&&tags.length?' Marque a tag "'+tags.join('", "')+'" no post.':''}`,12000);
+ setStatus(`${ps.length>1?ps.length+' mensagens enviadas':'Enviado'} em #${tg.ch}${imgs.length?', com '+plural(imgs.length):''}.${moved?' Esse addon já tinha post: foi como resposta nele.':''}${payload.thread_name&&tags.length?' Marque a tag "'+tags.join('", "')+'" no post.':''}`,12000);
  if(!payload.thread_name&&r.id){lastSent={url:tg.url,list:sent};$('undo').textContent='Apagar envio';$('undo').hidden=false;clearTimeout(sentTimer);sentTimer=setTimeout(hideSent,12000)}
  update();
 }
