@@ -29,7 +29,7 @@ function createWindow() {
     frame: false,
     alwaysOnTop: true,
     show: false,
-    backgroundColor: '#0f1218',
+    backgroundColor: '#111215',
     icon: ICON,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

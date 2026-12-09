@@ -14,7 +14,7 @@
    PICTURE: o próprio cartão: canal, campos, prévia e um botão grande de colar.
    COLOUR and TYPE: grafite azulado, cartões internos um tom acima, azul como único acento; Inter.
    LAYOUT: uma coluna de 440px; campos curtos lado a lado; a prévia rola por dentro. */
-:root{color-scheme:dark;--bg:#0f1218;--card:#161a22;--in:#1c212b;--in2:#222835;--line:#2a303c;--glow:#2f4f8f;--ink:#e9ecf2;--mute:#8b93a4;--acc:#2f6fde;--acc2:#3d7cf0;--ok:#3fae6a;--warn:#e0a03a}
+:root{color-scheme:dark;--bg:#111215;--card:#18191d;--in:#1f2126;--in2:#27292f;--line:#30333a;--glow:#6f5612;--ink:#eceef2;--mute:#8f939d;--acc:#f5b820;--acc2:#ffc94a;--onacc:#1d2026;--ok:#3fae6a;--warn:#ef6b4a}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 html,body{height:100%}
@@ -28,9 +28,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 <style>
 .stage{min-height:100%;display:grid;place-items:center;padding:24px 12px}
 .is-app .stage{padding:0;place-items:stretch}
-.pop{width:min(1120px,100%);background:var(--card);border:1px solid var(--glow);border-radius:18px;box-shadow:0 0 0 1px rgba(47,111,222,.15),0 20px 60px rgba(0,0,0,.5);padding:14px;display:flex;flex-direction:column;gap:10px}
+.pop{width:min(1120px,100%);background:var(--card);border:1px solid var(--glow);border-radius:18px;box-shadow:0 0 0 1px rgba(245,184,32,.14),0 20px 60px rgba(0,0,0,.5);padding:14px;display:flex;flex-direction:column;gap:10px}
 .is-app .pop{width:100%;min-height:100vh;border:0;border-radius:0;box-shadow:none}
-::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#2a303c;border-radius:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-button{display:none}
+::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#34373e;border-radius:8px}::-webkit-scrollbar-track{background:transparent}::-webkit-scrollbar-button{display:none}
 .hd{display:flex;align-items:center;gap:10px}
 .is-app .hd{app-region:drag;-webkit-app-region:drag;user-select:none}
 .is-app .hd button{app-region:no-drag;-webkit-app-region:no-drag}
@@ -59,7 +59,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .help li span{color:var(--mute)}
 .help dl{margin:14px 0 0;padding-top:12px;border-top:1px solid var(--line);display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px 12px;font-size:12.5px}
 .help dt{font-weight:600}.help dd{margin:0;color:var(--mute)}
-.help .ok{margin-top:16px;width:100%;border:0;background:var(--acc);color:#fff;border-radius:10px;min-height:40px;font-weight:600;cursor:pointer}
+.help .ok{margin-top:16px;width:100%;border:0;background:var(--acc);color:var(--onacc);border-radius:10px;min-height:40px;font-weight:600;cursor:pointer}
 .help .ok:hover{background:var(--acc2)}
 </style>
 <dialog class="help" id="help" aria-labelledby="helph">
@@ -101,8 +101,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 </dialog>
 <dialog class="help" id="team" aria-labelledby="teamh">
 <h2 id="teamh">Nomes da equipe</h2>
-<p class="lead">Um nome por linha. Eles aparecem na daily, no responsável das demandas e na assinatura do envio direto.</p>
-<textarea id="teamta" rows="5" spellcheck="false" aria-label="Nomes da equipe, um por linha" placeholder="Um nome por linha"></textarea>
+<p class="lead">Um nome por linha. Eles aparecem na daily, no responsável das demandas e na assinatura do envio direto. Pra pessoa ser marcada de verdade no Discord, ponha o ID dela depois do nome: Nome = ID.</p>
+<textarea id="teamta" rows="5" spellcheck="false" aria-label="Nomes da equipe, um por linha" placeholder="Um nome por linha&#10;Nome = ID do Discord (opcional)"></textarea>
 <p class="note" id="teamnote" role="status"></p>
 <button class="ok" id="teamok" type="button">Salvar</button>
 </dialog>
@@ -137,9 +137,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .pick .chev{position:absolute;right:12px;top:50%;transform:translateY(-50%);width:14px;height:14px;color:var(--mute)}
 .pick.det b{color:var(--ink)}
 .auto{font-size:10px;font-weight:600;color:var(--acc2);margin-left:6px}
-.setup{background:rgba(47,111,222,.12);border:1px solid var(--glow);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px}
+.setup{background:rgba(245,184,32,.10);border:1px solid var(--glow);border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;font-size:13px}
 .setup p{margin:0;flex:1;color:var(--ink)}
-.setup .go{border:0;background:var(--acc);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer;min-height:32px}
+.setup .go{border:0;background:var(--acc);color:var(--onacc);border-radius:8px;padding:6px 12px;font-weight:600;cursor:pointer;min-height:32px}
 </style>
 <style>
 .ai{display:grid;gap:8px}
@@ -158,8 +158,8 @@ button,input,select,textarea{font:inherit;color:inherit}
 .aibar{position:relative;display:block}
 .aibar textarea{display:block;width:100%;resize:none;background:var(--in);border:1px solid var(--glow);border-radius:12px;padding:11px 48px 11px 14px;min-height:44px;max-height:120px;font-size:14px;line-height:1.4}
 .aibar textarea::placeholder{color:var(--mute)}
-.aibar textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
-.aibar button{position:absolute;right:7px;bottom:7px;width:30px;height:30px;border:0;background:var(--acc);color:#fff;border-radius:9px;display:grid;place-items:center;cursor:pointer;padding:0}
+.aibar textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(245,184,32,.18)}
+.aibar button{position:absolute;right:7px;bottom:7px;width:30px;height:30px;border:0;background:var(--acc);color:var(--onacc);border-radius:9px;display:grid;place-items:center;cursor:pointer;padding:0}
 .aibar button:hover{background:var(--acc2)}
 .aibar button svg{width:14px;height:14px}
 .aibar button .stop,.aibar button.busy .go{display:none}
@@ -200,9 +200,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .f label .req{color:var(--acc2)}
 .f input,.f select,.f textarea{background:var(--in);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:14px;min-height:36px;width:100%}
 .f textarea{resize:vertical;min-height:58px;line-height:1.4}
-.f input::placeholder,.f textarea::placeholder{color:#5f6778}
+.f input::placeholder,.f textarea::placeholder{color:#656972}
 .f.bad input,.f.bad textarea{border-color:var(--warn)}
-.f input:focus,.f select:focus,.f textarea:focus,.f.bad input:focus,.f.bad textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
+.f input:focus,.f select:focus,.f textarea:focus,.f.bad input:focus,.f.bad textarea:focus{outline:none;border-color:var(--acc2);box-shadow:0 0 0 3px rgba(245,184,32,.18)}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chips label{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;font-size:13px;color:var(--ink);cursor:pointer;background:var(--in);font-weight:500}
 .chips input{width:auto;min-height:0;margin:0;accent-color:var(--acc)}
@@ -254,7 +254,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .imgs img{width:100%;height:100%;object-fit:cover;display:block}
 .imgs button{position:absolute;top:2px;right:2px;width:18px;height:18px;border-radius:50%;border:0;background:rgba(0,0,0,.72);color:#fff;font-size:12px;line-height:18px;padding:0;cursor:pointer}
 .imgs button:hover{background:#000}
-body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.15)}
+body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(245,184,32,.18)}
 .raw{width:100%;min-height:120px;background:transparent;border:0;resize:vertical;font:12.5px/1.5 ui-monospace,Consolas,monospace;padding:0}
 </style>
 <div class="prev">
@@ -268,13 +268,13 @@ body.drop .prev{border-color:var(--acc2);box-shadow:0 0 0 3px rgba(61,124,240,.1
 .act{display:flex;gap:8px}
 .dock{display:flex;flex-direction:column;gap:10px}
 .is-app .dock{position:sticky;bottom:0;background:var(--card);padding:8px 0 12px;margin-bottom:-14px;box-shadow:0 -10px 16px var(--card)}
-.primary{flex:1;display:flex;align-items:center;gap:10px;border:0;background:var(--acc);color:#fff;border-radius:12px;padding:0 10px 0 14px;min-height:48px;font-weight:600;font-size:14px;cursor:pointer;text-align:left}
+.primary{flex:1;display:flex;align-items:center;gap:10px;border:0;background:var(--acc);color:var(--onacc);border-radius:12px;padding:0 10px 0 14px;min-height:48px;font-weight:600;font-size:14px;cursor:pointer;text-align:left}
 .primary:hover{background:var(--acc2)}
 .primary:disabled{opacity:.45;cursor:not-allowed}
-.primary.done{background:var(--ok)}
+.primary.done{background:var(--ok);color:#fff}
 .primary svg{width:16px;height:16px;flex:none}
 .primary .lb{flex:1}
-.kbd{border:1px solid rgba(255,255,255,.35);border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600}
+.kbd{border:1px solid rgba(29,32,38,.4);border-radius:6px;padding:2px 7px;font-size:12px;font-weight:600}
 .act .ib{width:50px;height:48px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:10px;font-weight:600;color:var(--mute);padding:0}
 .act .ib svg{width:15px;height:15px;color:var(--ink)}
 .act{gap:6px}
@@ -338,7 +338,7 @@ const T=[
 {id:'dem',label:'Demanda',ch:'demandas',kind:'Post no fórum',forum:true,
  f:[{k:'addon',l:'Addon',req:1},{k:'tarefa',l:'Tarefa',req:1,ph:'Modelar Fire Golem'},{k:'resp',l:'Responsável',t:'person'},{k:'area',l:'Área',t:'select',o:['arte','build','dev']},{k:'oque',l:'O que fazer',t:'area',w:1,req:1},{k:'pronto',l:'Pronto quando',w:1,x:1,ph:'O que precisa estar funcionando'},{k:'prazo',l:'Prazo',t:'date',x:1},{k:'data',l:'Passada em',t:'date',x:1,def:today},{k:'arq',l:'Arquivos',x:1,ph:'Link do GitHub ou Drive'}],
  title:v=>v.addon&&v.tarefa?`${v.addon} — ${v.tarefa}${v.data?' ('+dShort(v.data)+')':''}`:'',tags:v=>['a fazer',v.area].filter(Boolean),
- body:v=>!v.addon&&!v.oque?'':join([kv('Addon',v.addon),kv('Tarefa',v.tarefa),kv('Área',v.area?v.area[0].toUpperCase()+v.area.slice(1):''),kv('Responsável',v.resp?'@'+v.resp:''),kv('Passada em',dFull(v.data)),kv('Prazo',v.prazo?dFull(v.prazo):'sem prazo'),kv('O que fazer',v.oque),kv('Pronto quando',v.pronto),kv('Arquivos',v.arq)])},
+ body:v=>!v.addon&&!v.oque?'':join([kv('Addon',v.addon),kv('Tarefa',v.tarefa),kv('Área',v.area?v.area[0].toUpperCase()+v.area.slice(1):''),kv('Responsável',at(v.resp)),kv('Passada em',dFull(v.data)),kv('Prazo',v.prazo?dFull(v.prazo):'sem prazo'),kv('O que fazer',v.oque),kv('Pronto quando',v.pronto),kv('Arquivos',v.arq)])},
 {id:'qareg',label:'QA registro',ch:'qa-registros',kind:v=>v.modo===QANEW?'Post no fórum':'Resposta no post',forum:true,reply:v=>v.modo!==QANEW,
  f:[{k:'modo',l:'Onde vai',t:'select',w:1,o:['Registro de teste (resposta no post)',QANEW]},{k:'addon',l:'Addon',req:1},{k:'versao',l:'Versão',req:1,ph:'0.3.1'},{k:'testado',l:'O que foi testado',t:'list',w:1,ph:'Um teste por linha'},{k:'res',l:'Resultado',t:'select',o:['aprovado','bug']},{k:'data',l:'Data',t:'date',def:today},{k:'obs',l:'Detalhe do bug',t:'area',w:1,ph:'Só se deu bug: o que acontece e como reproduzir'},{k:'post',l:'Link do post do addon',w:1,x:1,ph:'Só pra envio direto num post criado na mão'}],
  title:v=>v.modo===QANEW?(v.addon||''):'',tags:v=>v.modo===QANEW?['em teste']:[],
@@ -379,6 +379,11 @@ const drafts=S.get('drafts',{});
  if(!Array.isArray(list)){list=[];for(const d of Object.values(drafts))if(d&&typeof d==='object')for(const k of Object.keys(d)){const m=/^(?:fr|it)_(.+)$/.exec(k);if(m)list.push(m[1])}const w=S.get('who','');if(w)list.push(w)}
  PEOPLE.push(...cleanNames(list));
 })();
+const cleanUids=o=>{const r={};if(o&&typeof o==='object')for(const[k,v]of Object.entries(o)){const n=String(k).trim().toLowerCase(),id=String(v||'');if(n&&n.length<=24&&/^\d{15,25}$/.test(id))r[n]=id}return r};
+let uids=cleanUids(S.get('uids',{}));
+const uidOf=n=>uids[String(n||'').trim().toLowerCase()]||'';
+const at=n=>n?(uidOf(n)?`<@${uidOf(n)}>`:'@'+n):'';
+const userName=id=>PEOPLE.find(p=>uidOf(p)===id)||Object.keys(uids).find(k=>uids[k]===id)||'pessoa';
 function setPeople(list){PEOPLE.splice(0,PEOPLE.length,...cleanNames(list));S.set('people',PEOPLE)}
 for(const id in drafts)delete drafts[id].__raw;
 let rawOverride=null,editing=false;
@@ -436,7 +441,7 @@ const grow=el=>{el.style.height='auto';el.style.height=Math.min(360,el.scrollHei
 const growAll=()=>$('form').querySelectorAll('textarea').forEach(grow);
 function mdHtml(s){
  const out=[];let list=null;
- const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/&lt;@&amp;(\d{15,25})&gt;/g,(_,id)=>`<span class="role">@${esc(roleName(id))}</span>`);
+ const inl=x=>esc(x).replace(/\*\*(.+?)\*\*/g,'<b>$1</b>').replace(/`([^`]+)`/g,'<code>$1</code>').replace(/&lt;@&amp;(\d{15,25})&gt;/g,(_,id)=>`<span class="role">@${esc(roleName(id))}</span>`).replace(/&lt;@(\d{15,25})&gt;/g,(_,id)=>`<span class="role">@${esc(userName(id))}</span>`);
  const close=()=>{if(list){out.push(`</${list}>`);list=null}};
  for(const ln of s.split('\n')){
   let m;
@@ -623,6 +628,7 @@ Regras:
 - Para ajustar um post já preenchido, mande o bloco de novo com todos os campos.
 - Se a pessoa só fizer uma pergunta, responda sem o bloco.
 - Menções de cargo: você não escreve menção. O app marca o cargo sozinho no fim da mensagem: Ideia marca @Ideias, QA registro marca @QA, Changelog marca @Changelog, Demanda marca o cargo da área escolhida (arte, build ou dev) e mensagem livre no #avisos marca @Avisos. ${Object.keys(roles).length?'Cargos configurados neste app: '+ROLE_KEYS.filter(k=>roles[k]).map(k=>'@'+k).join(', ')+'. A menção sai se a caixinha "Marcar" embaixo da prévia estiver ligada.':'Neste app os cargos ainda não estão configurados, então nenhuma menção sai; a pessoa precisa colar o código de configuração dos cargos em Envio direto.'} Se perguntarem, explique isso.
+- Pessoas: no campo Responsável escolha só o nome. O app transforma em menção de verdade quando a pessoa tem o ID do Discord cadastrado em Nomes da equipe${PEOPLE.some(p=>uidOf(p))?' (já cadastrados: '+PEOPLE.filter(p=>uidOf(p)).join(', ')+')':' (ninguém cadastrado ainda)'}.
 - Tags do fórum: o app não consegue marcar as tags; ele mostra quais marcar depois de enviar.
 - Na Demanda, o campo data é o dia em que a demanda foi passada; se a pessoa não disser, use hoje.
 
@@ -880,18 +886,21 @@ async function addHook2(ch,url,st){
  $('hknote').textContent='#'+ch+' conectado.';
  http('PATCH',url,{name:BRAND,avatar:hookIcon()});
 }
-function showTeam(){$('teamta').value=PEOPLE.join('\n');$('teamnote').textContent='';if(!$('team').open)$('team').showModal();$('teamta').focus()}
+function showTeam(){$('teamta').value=PEOPLE.map(p=>uidOf(p)?p+' = '+uidOf(p):p).join('\n');$('teamnote').textContent='';if(!$('team').open)$('team').showModal();$('teamta').focus()}
 function saveTeam(){
- const raw=$('teamta').value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean);
- if(raw.some(n=>!NAME_RE.test(n))){$('teamnote').textContent='Use só letras, números, espaço, ponto, hífen ou _ (até 24 caracteres por nome).';return}
+ const rows=$('teamta').value.split('\n').map(x=>x.trim().replace(/\s+/g,' ')).filter(Boolean).map(x=>{const m=/^(.*?)\s*[=|:]\s*(\d{15,25})$/.exec(x)||/^(.*\S)\s+(\d{15,25})$/.exec(x);return m?{n:m[1].trim(),id:m[2]}:{n:x,id:''}});
+ const raw=rows.map(r=>r.n);
+ if(raw.some(n=>!NAME_RE.test(n))){$('teamnote').textContent='Use só letras, números, espaço, ponto, hífen ou _ (até 24 caracteres por nome). O ID do Discord vai depois do nome, com um = no meio.';return}
  const ok=cleanNames(raw);
  if(new Set(raw.map(x=>x.toLowerCase())).size>PEOPLE_MAX){$('teamnote').textContent=`O limite é ${PEOPLE_MAX} nomes.`;return}
+ for(const r of rows){const k=r.n.toLowerCase();if(r.id)uids[k]=r.id;else delete uids[k]}
+ S.set('uids',uids);
  setPeople(ok);$('team').close();renderForm();update();setStatus(ok.length?'Nomes da equipe salvos.':'Lista de nomes vazia.',3000);
 }
 function showHooks(){renderHooks();$('hknote').textContent='';if(!$('hooks').open)$('hooks').showModal()}
 async function exportHooks(){
- if(!Object.keys(hooks).length&&!Object.keys(roles).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
- const code='CMP1:'+b64(JSON.stringify({hooks,threads,people:PEOPLE,roles}));
+ if(!Object.keys(hooks).length&&!Object.keys(roles).length&&!Object.keys(uids).length){$('hknote').textContent='Conecte pelo menos um canal antes.';return}
+ const code='CMP1:'+b64(JSON.stringify({hooks,threads,people:PEOPLE,roles,uids}));
  $('hknote').textContent=await clip(code)?'Configuração copiada. Mande em privado pra equipe.':'Não deu pra copiar.';
 }
 function importHooks(txt){
@@ -902,13 +911,15 @@ function importHooks(txt){
   const o=JSON.parse(unb64(m[1])),h={},rl={};
   for(const ch of HOOK_CH){const x=o.hooks&&o.hooks[ch];if(x&&HOOK_RE.test(x.url))h[ch]={url:x.url,cid:String(x.cid||'').replace(/\D/g,'')}}
   for(const k of ROLE_KEYS){const id=String((o.roles&&o.roles[k])||'');if(/^\d{15,25}$/.test(id))rl[k]=id}
+  const us=cleanUids(o.uids),nu=Object.keys(us).length;
   const nh=Object.keys(h).length,nr=Object.keys(rl).length;
-  if(!nh&&!nr)throw 0;
+  if(!nh&&!nr&&!nu)throw 0;
+  if(nu){uids={...uids,...us};S.set('uids',uids)}
   if(nh){hooks={...hooks,...h};S.set('hooks',hooks)}
   if(nr){roles={...roles,...rl};S.set('roles',roles)}
   if(o.threads&&typeof o.threads==='object'){for(const[k,x]of Object.entries(o.threads))if(/^\d{5,25}$/.test(x))threads[String(k).slice(0,120)]=x;S.set('threads',threads)}
   if(!PEOPLE.length&&Array.isArray(o.people)){setPeople(o.people);renderForm()}
-  renderHooks();update();$('hknote').textContent=[nh?nh+(nh===1?' canal conectado':' canais conectados'):'',nr?nr+(nr===1?' cargo configurado':' cargos configurados'):''].filter(Boolean).join(' e ')+'.';
+  renderHooks();update();$('hknote').textContent=[nh?nh+(nh===1?' canal conectado':' canais conectados'):'',nr?nr+(nr===1?' cargo configurado':' cargos configurados'):'',nu?'pessoas para marcar':''].filter(Boolean).join(', ')+'.';
  }catch(e){$('hknote').textContent='Essa configuração está quebrada. Peça de novo.'}
 }
 function syncCombo(){D.combo=D.paste&&D.plat==='win32'&&S.get('combo',true);const b=$('combotoggle');b.hidden=!(D.paste&&D.plat==='win32');b.textContent='Título e mensagem juntos: '+(S.get('combo',true)?'ligado':'desligado');update()}
