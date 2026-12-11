@@ -369,6 +369,12 @@ const T=[
  title:v=>v.addon&&v.equipe?`${v.addon} → ${v.equipe}`:'',tags:()=>['entregue'],
  body:v=>join([kv('Addon',v.addon),kv('Equipe',v.equipe),kv('Release',v.rel),kv('Termo assinado',v.termo),kv('Observações',v.obs)])}
 ];
+const TOPIC_F={k:'topico',l:'Responder em tópico que já existe',w:1,topic:1,ph:'Nome do tópico ou link dele. Vazio: cria um post novo',ai:'preencha só quando a pessoa disser que é pra um tópico ou post que já existe; com ele preenchido a mensagem vai como resposta nesse tópico e os campos que formam o título deixam de ser obrigatórios'};
+const hasTopic=v=>!!String(v.topico||'').trim();
+for(const t of T){
+ if(t.forum&&!t.reply){t.f.push({...TOPIC_F});t.reply=hasTopic;t.kind=v=>hasTopic(v)?'Resposta no post':'Post no fórum';t.topic=true}
+ else if(t.id==='livre'){t.f.push({...TOPIC_F,x:1,l:'Responder em tópico que já existe (canal de fórum)'});t.topic=true}
+}
 
 const $=id=>document.getElementById(id);
 const TEAM_HINT='<button type="button" class="teamlk" data-team="1">Adicione os nomes da equipe pra preencher aqui</button>';
@@ -406,6 +412,7 @@ function field(f,v){
  else if(f.t==='person')inp=`<select id="${id}" data-k="${f.k}"><option value="">—</option>${PEOPLE.map(o=>`<option${o===val?' selected':''}>${esc(o)}</option>`).join('')}</select>`;
  else if(f.t==='multi'){const a=Array.isArray(val)?val:[];return`<div class="f w"><label>${esc(f.l)}</label><div class="chips">${PEOPLE.length?PEOPLE.map(p=>`<label><input type="checkbox" data-m="${f.k}" value="${esc(p)}"${a.includes(p)?' checked':''}>${esc(p)}</label>`).join(''):TEAM_HINT}</div></div>`}
  else if(f.t==='area'||f.t==='list')inp=`<textarea id="${id}" data-k="${f.k}" rows="${f.big?7:3}"${ph}>${esc(val)}</textarea>`;
+ else if(f.topic){const ch=tpl().ch||D.detCh||'';inp=`<input id="${id}" data-k="${f.k}" type="text" autocomplete="off" list="${id}_l" value="${esc(val)}"${ph}><datalist id="${id}_l">${(ch?knownPosts(ch):[]).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`}
  else inp=`<input id="${id}" data-k="${f.k}" type="${f.t==='date'?'date':'text'}" value="${esc(val)}"${ph}>`;
  return`<div class="f${f.w?' w':''}" data-f="${f.k}">${lab}${inp}</div>`;
 }
@@ -455,7 +462,8 @@ function mdHtml(s){
  }
  close();return out.join('');
 }
-const missing=()=>{const t=tpl(),v=vals();return t.f.filter(f=>f.req&&!String(v[f.k]||'').trim()).map(f=>f.k)};
+const titleOnly=(t,v,k)=>{try{return !String(t.body({...v,[k]:'\u0001'})).includes('\u0001')}catch(e){return false}};
+const missing=()=>{const t=tpl(),v=vals(),rep=!!t.topic&&hasTopic(v);return t.f.filter(f=>f.req&&!String(v[f.k]||'').trim()&&!(rep&&titleOnly(t,v,f.k))).map(f=>f.k)};
 const MAXLEN=1900;
 function partsOf(body){
  if(!body)return[];if(body.length<=2000)return[body];
@@ -632,7 +640,7 @@ Regras:
 - Tags do fórum: o app não consegue marcar as tags; ele mostra quais marcar depois de enviar.
 - Na Demanda, o campo data é o dia em que a demanda foi passada; se a pessoa não disser, use hoje.
 
-Addons que já têm post no fórum: changelog: ${knownPosts('changelog').join(', ')||'nenhum'}; qa-registros: ${knownPosts('qa-registros').join(', ')||'nenhum'}. No Changelog e no QA registro, o campo modo decide onde vai: se o addon já está nessa lista, use sempre o modo de resposta no post (o primeiro da lista de opções) e escreva o nome do addon igual ao da lista; só use o modo de post novo quando o addon ainda não tem post.
+Tópicos que o app já conhece em cada fórum: ${['ideias','referencias','game-design','demandas','qa-registros','changelog','vendas','entregas'].map(c=>c+': '+(knownPosts(c).join(', ')||'nenhum')).join('; ')}. No Changelog e no QA registro, o campo modo decide onde vai: se o addon já está na lista do canal, use sempre o modo de resposta no post (o primeiro da lista de opções) e escreva o nome do addon igual ao da lista; só use o modo de post novo quando o addon ainda não tem post. Nos outros fóruns (Ideia, Game design, Demanda, Venda, Entrega) e na Mensagem livre, quando a pessoa pedir pra mandar num tópico que já existe, ponha o nome dele no campo topico (igual ao da lista, se estiver lá) e preencha o resto normalmente; não pergunte pelo título nesse caso. Se o tópico não estiver na lista, preencha mesmo assim e avise que o app pode pedir o link do tópico.
 
 Modelo aberto agora: ${t.id}. Campos já preenchidos: ${JSON.stringify(d).slice(0,3000)}`;
 }
@@ -798,7 +806,7 @@ let roles=(o=>{const r={};for(const k of ROLE_KEYS)if(o&&/^\d{15,25}$/.test(Stri
 const AREA_ROLE={arte:'Arte',build:'Build',dev:'Dev'};
 function mentionKeys(){
  const t=tpl(),v=vals();let k=[];
- if(t.id==='ideias')k=['Ideias'];
+ if(t.id==='ideias')k=isReply(t,v)?[]:['Ideias'];
  else if(t.id==='qareg')k=['QA'];
  else if(t.id==='log')k=['Changelog'];
  else if(t.id==='dem')k=[AREA_ROLE[v.area]];
@@ -815,8 +823,9 @@ function sendTarget(){
 }
 const threadKey=(ch,addon)=>ch+'|'+String(addon||'').trim().toLowerCase();
 function replyThread(t,v){
- const m=/channels\/\d+\/(\d{5,25})/.exec(v.post||'')||/^\s*(\d{15,25})\s*$/.exec(v.post||'');
- return m?m[1]:threadFor(t.ch,v.addon);
+ const src=String(t.topic?v.topico||'':v.post||''),ch=t.ch||D.detCh||'';
+ const m=/channels\/\d+\/(\d{5,25})/.exec(src)||/^\s*(\d{15,25})\s*$/.exec(src);
+ return m?m[1]:threadFor(ch,t.topic?src:v.addon);
 }
 const normAddon=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\badd[\s-]?ons?\b/g,' ').replace(/[^a-z0-9]+/g,'');
 function threadFor(ch,addon){
@@ -832,10 +841,16 @@ async function sendDirect(tg){
  if(!body&&!imgs.length)return;
  const ps=body?partsOf(body):[''];
  const flat=t.id==='eq'?{flags:4}:{};const payload={content:ps[0],username:sendName(),...flat};let url=tg.url+'?wait=true',thread='',moved=false;
- if(t.id==='livre'&&(v.titulo||'').trim())payload.thread_name=fixText(v.titulo.trim()).slice(0,100);
+ if(t.id==='livre'&&hasTopic(v)){
+  thread=replyThread(t,v);
+  if(!thread){setStatus(`Não achei o tópico "${v.topico.trim()}" em #${tg.ch}. Cole o link dele no campo (botão direito no post, Copiar link).`,12000);return}
+  url+='&thread_id='+thread;
+ }
+ else if(t.id==='livre'&&(v.titulo||'').trim())payload.thread_name=fixText(v.titulo.trim()).slice(0,100);
  if(t.forum){
   if(isReply(t,v)){
    thread=replyThread(t,v);
+   if(!thread&&t.topic){setStatus(`Não achei o tópico "${String(v.topico||'').trim()}" em #${t.ch}. Cole o link dele no campo (botão direito no post, Copiar link).`,12000);return}
    if(!thread){setStatus(`Não achei o post de "${String(v.addon||'').trim()||'esse addon'}" em #${t.ch}. Se ainda não existe, troque "Onde vai" para post novo. Se existe, cole o link dele em Mais detalhes.`,12000);if(!S.get('more',false)){S.set('more',true);renderForm();update()}return}
    url+='&thread_id='+thread;
   }else{
@@ -857,7 +872,8 @@ async function sendDirect(tg){
  else r=await http('POST',url,payload);
  if(!r.ok&&thread&&(r.code===404||r.code===400)&&!/\d/.test(v.post||'')){for(const k of Object.keys(threads))if(threads[k]===thread)delete threads[k];S.set('threads',threads);setStatus('O post desse addon não existe mais no Discord. Esqueci ele: envie de novo como post novo.',10000);update();return}
  if(!r.ok){setStatus(r.code===400&&t.id==='livre'?(payload.thread_name?'O Discord recusou. Se o canal não for fórum, apague o Título em Mais detalhes.':'O Discord recusou. Se o canal for fórum, preencha o Título em Mais detalhes.'):httpErr(r.code),10000);if(r.code===400&&t.id==='livre'&&!S.get('more',false)){S.set('more',true);renderForm()}update();return}
- if(t.forum&&!isReply(t,v)&&!moved&&r.cid){threads[threadKey(t.ch,v.addon||title)]=r.cid;S.set('threads',threads)}
+ if(t.forum&&!isReply(t,v)&&!moved&&r.cid){threads[threadKey(t.ch,(t.id==='log'||t.id==='qareg')?v.addon||title:title)]=r.cid;S.set('threads',threads)}
+ if(t.id==='livre'&&payload.thread_name&&r.cid){threads[threadKey(tg.ch,payload.thread_name)]=r.cid;S.set('threads',threads)}
  const sent=[{id:r.id,thread}];let failed=0;
  if(ps.length>1){const th=payload.thread_name?r.cid:thread;
   for(let i=1;i<ps.length;i++){setStatus(`Enviando ${i+1} de ${ps.length}...`,20000);await sleep(700);

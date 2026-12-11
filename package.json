@@ -1,7 +1,7 @@
 {
   "name": "compositor",
   "productName": "Gambiarra",
-  "version": "1.3.7",
+  "version": "1.3.8",
   "description": "Monta e envia os posts da equipe no Discord.",
   "main": "src/main/main.js",
   "author": {
