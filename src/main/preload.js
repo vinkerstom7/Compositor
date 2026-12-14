@@ -45,6 +45,12 @@ const desktop = {
   },
   native: {
     version: () => call('app:version'),
+    win: {
+      minimize: () => call('win:minimize'),
+      close: () => call('win:close'),
+      toggleMax: () => call('win:max'),
+      isMax: () => call('win:ismax')
+    },
     http: (method, url, body, files) => call('net:http', method, url, body, files),
     ai: {
       status: () => call('ai:status'),

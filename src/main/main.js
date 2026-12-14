@@ -80,6 +80,14 @@ ipcMain.handle('app:version', () => app.getVersion());
 
 ipcMain.handle('win:hide', () => { if (win) win.minimize(); });
 ipcMain.handle('win:show', () => showWindow());
+ipcMain.handle('win:minimize', () => { if (win) win.minimize(); });
+ipcMain.handle('win:close', () => { if (!win) return; if (tray) win.hide(); else win.minimize(); });
+ipcMain.handle('win:ismax', () => !!win && win.isMaximized());
+ipcMain.handle('win:max', () => {
+  if (!win) return false;
+  if (win.isMaximized()) win.unmaximize(); else win.maximize();
+  return win.isMaximized();
+});
 ipcMain.handle('win:place', (_e, placement) => {
   if (!win) return SIZE;
   const p = placement || {};
