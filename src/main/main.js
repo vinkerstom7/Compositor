@@ -8,6 +8,7 @@ const ai = require('./ai');
 
 const SIZE = { width: 1120, height: 820, minWidth: 400, minHeight: 520 };
 const ICON = path.join(__dirname, 'tray.png');
+const APP_ICON = path.join(__dirname, 'icon.png');
 const UPDATE_EVERY = 4 * 60 * 60 * 1000;
 
 app.setPath('userData', path.join(app.getPath('appData'), 'Compositor'));
@@ -29,8 +30,8 @@ function createWindow() {
     frame: false,
     alwaysOnTop: true,
     show: false,
-    backgroundColor: '#111215',
-    icon: ICON,
+    backgroundColor: '#121212',
+    icon: APP_ICON,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
