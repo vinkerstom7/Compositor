@@ -33,5 +33,5 @@ export function greet(version) {
   store.set('versao', version);
   store.set('seen', true);
   if (!seen) return showGuide();
-  if (version && last !== version && version.startsWith('1.5.')) showNews();
+  if (version.startsWith('1.5.') && !last.startsWith('1.5.')) showNews();
 }

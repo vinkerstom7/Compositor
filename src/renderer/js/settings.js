@@ -36,8 +36,9 @@ const botView = () => {
       <div class="code"><output>${esc(pairing.code)}</output><button type="button" class="btn" data-act="copycode">Copiar</button></div>
       <p class="quiet" id="pairleft"></p>
       <button type="button" class="link" data-act="stoppair">Cancelar</button>`;
+  const waiting = pairing && !pairing.error;
   return `<p class="lead">O bot deixa a lista de demandas igual pra equipe toda e coloca botão de marcar check na mensagem do Discord. Ele também acaba com o código de configuração: o app lê canais, cargos e tags do servidor.</p>
-    <button type="button" class="btn main" data-act="pair"${pairing ? ' disabled' : ''}>${pairing ? 'Gerando o código...' : 'Conectar ao bot'}</button>
+    <button type="button" class="btn main" data-act="pair"${waiting ? ' disabled' : ''}>${waiting ? 'Gerando o código...' : pairing ? 'Tentar de novo' : 'Conectar ao bot'}</button>
     ${pairing?.error ? `<p class="problem">${esc(pairing.error)}</p>` : ''}`;
 };
 
@@ -122,7 +123,7 @@ async function startPair() {
   const res = await pair();
   if (!res.ok) {
     const state = res.offline ? await health() : { live: true };
-    pairing = { error: !state.live ? 'O bot ainda não está no ar. Assim que ele estiver, é só voltar aqui.' : why(res) };
+    pairing = { error: !state.live ? 'O bot não está no ar agora. Tenta de novo daqui a pouco.' : why(res) };
     if (visible('bot')) draw();
     return;
   }
