@@ -48,7 +48,7 @@ contextBridge.exposeInMainWorld('desktop', {
     status: () => call('ai:status'),
     recheck: () => call('ai:recheck'),
     pick: () => call('ai:pick'),
-    ask: (turns) => call('ai:ask', turns),
+    ask: (turns, pictures) => call('ai:ask', turns, pictures),
     cancel: () => call('ai:cancel')
   },
   update: {

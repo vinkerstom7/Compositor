@@ -57,7 +57,7 @@ ul,ol{list-style:none}
 .rail nav em.late{background:var(--red);color:#1d0500}
 
 .bar{grid-area:bar;position:relative;z-index:15;display:flex;align-items:center;gap:0;padding-left:28px;border-bottom:1px solid var(--line);app-region:drag;user-select:none}
-.bar button,.bar textarea,.bar .talkbox{app-region:no-drag}
+.bar button,.ask{app-region:no-drag}
 .winbtn{flex:none;width:44px;height:100%;display:grid;place-items:center;color:var(--mute)}
 .winbtn:hover{background:var(--s2);color:var(--ink)}
 .winbtn.x:hover{background:#c42b1c;color:#fff}

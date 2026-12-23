@@ -54,6 +54,7 @@ export function channelGroups() {
 const threadKey = (channel, title) => `${channel}|${String(title || '').trim().toLowerCase()}`;
 const coreName = (s) => plain(s).replace(/\badd[\s-]?ons?\b/g, ' ').replace(/[^a-z0-9]+/g, '');
 const topicCache = new Map();
+const topicTime = new Map();
 
 export const knownTopics = (channel) => {
   const mine = Object.entries(threads).filter(([k]) => k.startsWith(`${channel}|`)).map(([k, id]) => ({ id, name: k.slice(channel.length + 1) })).filter((t) => t.name);
@@ -65,8 +66,14 @@ export async function loadTopics(channel) {
   const to = destination(channel);
   if (to.via !== 'bot' || !to.forum) return knownTopics(channel);
   const res = await ask('GET', `topicos/${to.id}`);
+  if (res.ok) topicTime.set(channel, Date.now());
   if (res.ok) topicCache.set(channel, res.data.topicos.map((t) => ({ id: t.id, name: t.nome, closed: t.fechado })));
   return knownTopics(channel);
+}
+
+export function warmTopics(channels, limit = 2500) {
+  const cold = channels.filter((c) => Date.now() - (topicTime.get(c) ?? 0) > 300000);
+  return Promise.race([Promise.allSettled(cold.map(loadTopics)), new Promise((done) => setTimeout(done, limit))]);
 }
 
 export function findTopic(channel, text) {

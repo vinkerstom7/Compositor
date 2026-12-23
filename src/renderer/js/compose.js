@@ -1,8 +1,8 @@
 import { $, app, copy, debounce, emitter, esc, plural, store } from './base.js';
 import { bot, botState } from './bot.js';
-import { createDemand, demandsChanged, knownAddons } from './demandstore.js';
-import { channelGroups, deleteMessage, destination, findTopic, isForum, knownTopics, loadTopics, publish, saveSent, sent } from './discord.js';
-import { addFiles, fileList, files, filesChanged, filesLabel, payload, removeFile, takeFiles } from './files.js';
+import { MAX_ITEMS, createDemand, demandsChanged, knownAddons, topicOf } from './demandstore.js';
+import { channelGroups, deleteMessage, destination, findTopic, isForum, knownTopics, loadTopics, publish, sameName, saveSent, sent } from './discord.js';
+import { addFiles, fileList, files, filesChanged, filesLabel, payload, removeFiles, takeFiles } from './files.js';
 import { icon } from './icons.js';
 import { go } from './nav.js';
 import { canPaste, openChannel, pasteMessage, pastePost } from './paste.js';
@@ -182,7 +182,7 @@ function drawPreview() {
   const name = c.to.via === 'bot' ? 'Gambiarra' : `Gambiarra${signature() ? ` · ${signature()}` : ''}`;
   const pics = files.length && c.to.via !== 'paste' ? `<div class="pics">${files.map((f) => (f.image ? `<img src="${f.url}" alt="">` : `<span class="att">${icon('file', 16)}${esc(f.name)}</span>`)).join('')}</div>` : '';
   if (!editing) {
-    if (c.box) put($('messages'), message(name, demandBox(demandFrom(c.v), bot.person?.nome)));
+    if (c.box) put($('messages'), message(name, demandBox(demandFrom(c.v), bot.person?.nome)) + (pics ? message(name, pics) : ''));
     else if (c.body || pics) put($('messages'), (c.parts.length ? c.parts : ['']).map((p, i) => message(name, toHtml(p) + (i ? '' : pics))).join(''));
     else put($('messages'), '<p class="ghost">A mensagem aparece aqui do jeito que vai ficar no Discord.</p>');
   }
@@ -360,7 +360,7 @@ function keep() {
 }
 
 export function openDraft(tpl, draft, text = null) {
-  if (!blank(current) && current === tpl) keepQuietly();
+  keepQuietly(tpl);
   drafts[tpl] = structuredClone(draft);
   flushDrafts();
   selectTemplate(tpl);
@@ -369,9 +369,13 @@ export function openDraft(tpl, draft, text = null) {
   go('escrever');
 }
 
-function keepQuietly() {
+function keepQuietly(tpl) {
+  if (blank(tpl)) return;
+  const t = templateOf(tpl);
+  const mine = tpl === current;
+  const text = mine ? read().own : String(t.body(drafts[tpl], { channel: drafts[tpl]._canal || t.channel, reply: false }) || '');
   const saved = store.get('rascunhos', []);
-  saved.unshift({ id: Date.now(), tpl: current, draft: drafts[current], raw, title: firstLine(read().own) || template().label, at: Math.floor(Date.now() / 1000) });
+  saved.unshift({ id: Date.now(), tpl, draft: drafts[tpl], raw: mine ? raw : null, title: firstLine(text) || t.label, at: Math.floor(Date.now() / 1000) });
   store.set('rascunhos', saved.slice(0, 60));
 }
 
@@ -433,7 +437,15 @@ function afterSend(c, res) {
   const open = res.record?.link ? [{ label: 'Abrir', run: () => app.openDiscord(res.record.link) }] : [];
   const where = c.topic?.name ? `"${c.topic.name}"` : `#${c.channel}`;
   if (res.demand) {
-    toast(`Demanda publicada em ${where}.`, { ms: 9000, actions: [...open, { label: 'Ver', run: () => go('demandas', { id: res.demand.id }) }] });
+    const actions = [...open, { label: 'Ver', run: () => go('demandas', { id: res.demand.id }) }];
+    const rest = res.extra > 0 ? linesOf(old.draft.itens).slice(-res.extra) : [];
+    if (rest.length) openDraft('dem', { ...old.draft, _titulo: '', tarefa: `${(old.draft.tarefa || 'Tarefa').slice(0, 80)} (parte 2)`, itens: rest.join('\n') });
+    if (res.warning) {
+      openDraft('livre', { texto: '', _canal: c.channel, topico: topicOf(res.demand) });
+      takeFiles(old.files);
+      return fail(`${res.warning} Deixei eles aqui, prontos pra mandar no tópico dela.`, { ms: 14000 });
+    }
+    toast(`Demanda publicada em ${where}.${rest.length ? ` Cabem ${MAX_ITEMS} itens em cada uma, então deixei ${rest.length === 1 ? 'o que faltou' : `os ${rest.length} que faltaram`} aqui pra uma parte 2.` : ''}`, { ms: rest.length ? 14000 : 9000, actions });
     return;
   }
   const tags = res.record?.opened && res.record.via === 'hook' && c.tags.length && !c.to.tags.length ? ` Marca ${tagList(c.tags)} no post.` : '';
@@ -524,6 +536,10 @@ export function fillFrom(id, fields) {
         if (x != null) next[key] = linesOf(Array.isArray(x) ? x.join('\n') : String(x)).join('\n').slice(0, 3000);
       }
   if (typeof fields.topico === 'string' && fields.topico.trim()) next.topico = fields.topico.trim().slice(0, 200);
+  if (!t.channel && typeof fields.canal === 'string') {
+    const channel = channelGroups().flatMap((g) => g.names).find((name) => sameName(name, fields.canal));
+    if (channel) next._canal = channel;
+  }
   if (typeof fields.titulo_post === 'string' && fields.titulo_post.trim()) next._titulo = fields.titulo_post.trim().slice(0, 100);
   if (!Object.keys(next).length) return null;
   const old = { id, draft: drafts[id], before: current };
@@ -596,7 +612,7 @@ export function startCompose() {
       drawForm();
     } else if (act === 'team') go('ajustes', { section: 'equipe' });
     else if (act === 'example') {
-      if (!blank(current)) keepQuietly();
+      keepQuietly(current);
       drafts[current] = { ...drafts[current], ...template().example() };
       flushDrafts();
       redraw();
@@ -622,7 +638,7 @@ export function startCompose() {
   $('pickfile').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('files').addEventListener('click', (e) => {
     const drop = e.target.closest('[data-drop]');
-    if (drop) removeFile(Number(drop.dataset.drop));
+    if (drop) removeFiles([files[Number(drop.dataset.drop)]]);
   });
   let part = 0;
   $('copy').addEventListener('click', async () => {

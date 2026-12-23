@@ -113,7 +113,7 @@ ipcMain.handle('ai:pick', async () => {
   if (res.canceled || !res.filePaths.length) return { cancelled: true };
   return ai.setManual(app.getPath('userData'), res.filePaths[0]);
 });
-ipcMain.handle('ai:ask', (_e, turns) => ai.ask(turns, app.getPath('userData')));
+ipcMain.handle('ai:ask', (_e, turns, pictures) => ai.ask(turns, pictures, app.getPath('userData')));
 ipcMain.handle('ai:cancel', () => ai.cancel());
 
 ipcMain.handle('discord:send', (_e, method, url, body, files) => net.send(method, url, body, files));

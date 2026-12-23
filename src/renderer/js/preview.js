@@ -1,4 +1,4 @@
-import { esc } from './base.js';
+import { esc, isId } from './base.js';
 import { AVATAR } from './brand.js';
 import { STATUS_LABEL } from './templates.js';
 import { mention, roleId, areaRole, roleName } from './team.js';
@@ -13,6 +13,7 @@ const COLOR = { 'a fazer': '#8a8f98', fazendo: '#ffc83d', 'em revisão': '#5aa9f
 
 export function demandBox(d, author) {
   const role = roleId(areaRole(d.area));
+  const called = [role ? `<@&${role}>` : '', ...d.responsaveis.filter(isId).map(mention)].filter(Boolean).join(' ');
   const about = [d.addon, d.data ? `passada em ${d.data.split('-').reverse().join('/')}` : '', author ? `por ${author}` : ''].filter(Boolean).join(' · ');
   const due = d.prazo ? `<t:${Date.parse(`${d.prazo}T12:00:00`) / 1000}:D>` : 'sem prazo';
   const facts = [
@@ -31,7 +32,7 @@ export function demandBox(d, author) {
     .slice(0, 25)
     .map((i) => `<div class="check"><span>${i.feito ? `<s>${esc(i.texto)}</s>` : esc(i.texto)}</span><b class="${i.feito ? 'yes' : ''}">${i.feito ? 'Feito' : 'Marcar'}</b></div>`)
     .join('');
-  return `<div class="box" style="--stripe:${COLOR[d.status]}">${toHtml(facts.join('\n'))}${checks ? `<hr>${checks}` : ''}<hr><p>${d.itens.length ? `<b>${done} de ${d.itens.length}</b> prontos` : '<span class="sub">Sem checklist</span>'}</p><div class="fake"><b class="go">Peguei</b><b>Editar</b></div></div>`;
+  return `${called ? toHtml(called) : ''}<div class="box" style="--stripe:${COLOR[d.status]}">${toHtml(facts.join('\n'))}${checks ? `<hr>${checks}` : ''}<hr><p>${d.itens.length ? `<b>${done} de ${d.itens.length}</b> prontos` : '<span class="sub">Sem checklist</span>'}</p><div class="fake"><b class="go">Peguei</b><b>Editar</b></div></div>`;
 }
 
 export { COLOR, roleName };

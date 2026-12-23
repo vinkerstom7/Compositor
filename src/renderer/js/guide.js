@@ -1,7 +1,9 @@
 import { $, esc, prettyShortcut, store } from './base.js';
 import { mascot } from './brand.js';
+import { toast } from './ui.js';
 
 const NEWS = [
+  ['Imagem no chat', 'Anexa, cola ou arrasta no campo do Claudinho (ou do Codex). Ele olha, escreve, e ela vai junto no post.'],
   ['Demandas', 'Uma tela pra editar, marcar check, mudar o status e apagar depois de enviada.'],
   ['Enviadas', 'Tudo que saiu pelo app fica guardado. Dá pra editar, apagar e usar de novo.'],
   ['Mais liberdade', 'Escolhe o canal e o tópico em cima da prévia, muda o título clicando nele e manda mesmo faltando campo.'],
@@ -25,7 +27,7 @@ function open(title, lead, rows, button, numbered) {
 }
 
 export const showGuide = () => open('Como usar', '', STEPS(), 'Entendi', true);
-export const showNews = () => open('O que mudou na 1.5.0', '', NEWS, 'Bora', false);
+export const showNews = () => open('O que mudou na 1.5', '', NEWS, 'Bora', false);
 
 export function greet(version) {
   const last = store.get('versao', '');
@@ -34,4 +36,5 @@ export function greet(version) {
   store.set('seen', true);
   if (!seen) return showGuide();
   if (version.startsWith('1.5.') && !last.startsWith('1.5.')) showNews();
+  else if (last !== version) toast(`Atualizado pra ${version}.`, { ms: 8000, actions: [{ label: 'O que mudou', run: showNews }] });
 }

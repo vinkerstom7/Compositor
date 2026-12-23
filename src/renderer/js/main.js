@@ -1,12 +1,12 @@
 import { $, app, store } from './base.js';
-import { startAi } from './ai.js';
+import { attach, startAi } from './ai.js';
 import { botState, connect } from './bot.js';
 import { mascot } from './brand.js';
 import { detect, flushDrafts, isEditingText, selectTemplate, startCompose, stopEditing, submit } from './compose.js';
 import { badge, startDemands } from './demands.js';
 import { demandsChanged } from './demandstore.js';
 import { freshenHooks } from './discord.js';
-import { addFiles } from './files.js';
+import { addFiles, pasted } from './files.js';
 import { greet } from './guide.js';
 import { icon } from './icons.js';
 import { currentView, go, register } from './nav.js';
@@ -67,7 +67,7 @@ function startWindow() {
   $('min').addEventListener('click', () => app.window.minimize());
   $('close').addEventListener('click', () => app.window.close());
   $('max').addEventListener('click', () => app.window.toggleMax().then((s) => drawMax(s.max)));
-  $('bar').addEventListener('dblclick', (e) => { if (!e.target.closest('button,input')) app.window.toggleMax().then((s) => drawMax(s.max)); });
+  $('bar').addEventListener('dblclick', (e) => { if (!e.target.closest('button,input,.ask')) app.window.toggleMax().then((s) => drawMax(s.max)); });
   $('pin').addEventListener('click', async () => {
     const { pin } = await app.window.pin($('pin').getAttribute('aria-pressed') !== 'true');
     setPin(pin);
@@ -96,11 +96,12 @@ function startFiles() {
     if (!carries(e)) return;
     e.preventDefault();
     stop();
+    if ($('ask').contains(e.target)) return attach(e.dataTransfer.files);
     go('escrever');
     addFiles(e.dataTransfer.files);
   });
   document.addEventListener('paste', (e) => {
-    const list = [...(e.clipboardData?.files ?? [])];
+    const list = pasted(e);
     if (!list.length || currentView() !== 'escrever') return;
     e.preventDefault();
     addFiles(list);
@@ -123,7 +124,7 @@ function startKeys() {
     detect();
     await app.window.show();
     setTimeout(() => {
-      if (!$('ask').hidden) $('askin').focus();
+      if (!$('askslot').hidden) $('askin').focus();
       else if (currentView() === 'escrever') $('form').querySelector('input:not([type=date]),textarea')?.focus();
     }, 80);
   });

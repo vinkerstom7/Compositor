@@ -22,13 +22,15 @@
   </aside>
 
   <header class="bar" id="bar">
-    <form class="ask" id="ask" hidden>
+    <div class="askslot" id="askslot" hidden><form class="ask" id="ask" tabindex="-1">
       <span id="askface"></span>
       <textarea id="askin" rows="1" aria-label="Pedido pra IA"></textarea>
-      <button type="button" class="round" id="askfile" title="Anexar arquivo ao post" aria-label="Anexar arquivo ao post"></button>
+      <button type="button" class="round" id="askfile" title="Anexar imagem ou arquivo" aria-label="Anexar imagem ou arquivo"></button>
       <button class="round go" id="asksend" aria-label="Pedir"></button>
+      <input type="file" id="askpick" multiple hidden>
+      <div class="askfiles" id="askfiles" hidden></div>
       <div class="talkbox" id="talkbox" hidden><div class="talk" id="talk" role="log" aria-live="polite" aria-label="Conversa com a IA"></div><button type="button" class="link" id="asknew">Limpar conversa</button></div>
-    </form>
+    </form></div>
     <b class="brand">Gambiarra</b>
     <span class="space"></span>
     <button type="button" class="winbtn" id="pin" aria-label="Na frente das outras janelas" aria-pressed="true"></button>

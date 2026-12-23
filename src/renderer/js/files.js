@@ -1,10 +1,11 @@
-import { emitter, plural } from './base.js';
+import { emitter, esc, plural } from './base.js';
 import { icon } from './icons.js';
-import { esc } from './base.js';
 import { fail } from './ui.js';
 
-const MAX = 10;
+export const MAX = 10;
 const LIMIT = 10 * 1024 * 1024;
+const SEEN = 1568;
+const TINY = 320;
 const IMAGE = /^image\/(png|jpeg|gif|webp|avif|bmp)$/;
 const SHRINKS = /^image\/(png|jpeg|webp|bmp|avif)$/;
 
@@ -48,15 +49,15 @@ function safeName(file) {
   return `${base && base !== 'image' ? base : `imagem-${++counter}`}.${ext || 'bin'}`;
 }
 
-export async function addFiles(list) {
+export async function intake(list, room) {
   const incoming = [...(list || [])];
-  if (!incoming.length) return;
   const hollow = incoming.filter((f) => !f.size).map((f) => f.name);
+  const ready = [];
   const big = [];
   let extra = 0;
   let shrunk = 0;
   for (let file of incoming.filter((f) => f.size)) {
-    if (files.length >= MAX) {
+    if (ready.length >= room) {
       extra++;
       continue;
     }
@@ -70,9 +71,8 @@ export async function addFiles(list) {
       shrunk++;
     }
     const image = IMAGE.test(file.type);
-    files.push({ file, name: safeName(file), type: file.type || 'application/octet-stream', size: file.size, image, url: image ? URL.createObjectURL(file) : '' });
+    ready.push({ file, name: safeName(file), type: file.type || 'application/octet-stream', size: file.size, image, url: image ? URL.createObjectURL(file) : '' });
   }
-  filesChanged.emit();
   const notes = [
     hollow.length ? `${hollow.join(', ')} está vazio ou é uma pasta. Pasta vai compactada em .zip.` : '',
     big.length ? `${big.join(', ')} passa de 10 MB, que é o limite do Discord. Manda por link do Drive ou do GitHub.` : '',
@@ -80,11 +80,28 @@ export async function addFiles(list) {
     shrunk ? `${shrunk === 1 ? 'Reduzi a imagem' : 'Reduzi as imagens'} pra caber em 10 MB.` : ''
   ].filter(Boolean);
   if (notes.length) fail(notes.join(' '));
+  return ready;
 }
 
-export function removeFile(index) {
-  const [gone] = files.splice(index, 1);
-  if (gone?.url) URL.revokeObjectURL(gone.url);
+export function pasted(e) {
+  const list = [...(e.clipboardData?.files ?? [])];
+  const text = e.clipboardData?.getData('text/plain').trim() ?? '';
+  return text && !list.some((f) => text.includes(f.name)) ? [] : list;
+}
+
+export async function addFiles(list) {
+  const added = await intake(list, MAX - files.length);
+  files.push(...added);
+  filesChanged.emit();
+  return added;
+}
+
+export const release = (list) => list.forEach((f) => { if (f.url) URL.revokeObjectURL(f.url); });
+
+export function removeFiles(list) {
+  const gone = files.filter((f) => list.includes(f));
+  files.splice(0, files.length, ...files.filter((f) => !gone.includes(f)));
+  release(gone);
   filesChanged.emit();
 }
 
@@ -96,10 +113,27 @@ export function takeFiles(next = []) {
 
 export const payload = (list) => Promise.all(list.map(async (f) => ({ name: f.name, type: f.type, data: await f.file.arrayBuffer() })));
 
-export const fileList = () =>
-  files
+export async function picture({ file, name }) {
+  const bitmap = await createImageBitmap(file);
+  const side = Math.max(bitmap.width, bitmap.height);
+  const scale = side > SEEN ? SEEN / side : side < TINY ? Math.floor((TINY * 2) / side) : 1;
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  const g = canvas.getContext('2d');
+  g.fillStyle = '#7b7f83';
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.imageSmoothingEnabled = scale < 1;
+  g.imageSmoothingQuality = 'high';
+  g.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  const blob = await toBlob(canvas, scale > 1 ? 'image/png' : 'image/jpeg');
+  return { name, type: blob.type, data: await blob.arrayBuffer() };
+}
+
+export const fileList = (list = files, key = 'drop') =>
+  list
     .map(
       (f, i) =>
-        `<div class="file${f.image ? ' pic' : ''}" title="${esc(f.name)}">${f.image ? `<img src="${f.url}" alt="${esc(f.name)}">` : `${icon('file', 16)}<span><b>${esc(f.name)}</b><small>${sizeLabel(f.size)}</small></span>`}<button type="button" data-drop="${i}" aria-label="Tirar ${esc(f.name)}">${icon('close', 12)}</button></div>`
+        `<div class="file${f.image ? ' pic' : ''}" title="${esc(f.name)}">${f.image ? `<img src="${f.url}" alt="${esc(f.name)}">` : `${icon('file', 16)}<span><b>${esc(f.name)}</b><small>${sizeLabel(f.size)}</small></span>`}<button type="button" data-${key}="${i}" aria-label="Tirar ${esc(f.name)}">${icon('close', 12)}</button></div>`
     )
     .join('');

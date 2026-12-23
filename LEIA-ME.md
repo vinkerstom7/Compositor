@@ -31,7 +31,7 @@ Em **Ajustes > Bot do Discord**, clique em **Conectar ao bot** e digite `/conect
 
 ## Chat de IA
 
-Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo do app: você conta o que fez e ele preenche os campos. Também marca check nas demandas. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em **Ajustes > Chat de IA**.
+Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo do app: você conta o que fez e ele preenche os campos. Dá pra anexar, colar ou arrastar imagem, que ele olha e coloca no post. Também marca check nas demandas. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em **Ajustes > Chat de IA**.
 
 ## Lançar uma versão nova
 

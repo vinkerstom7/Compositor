@@ -5,6 +5,7 @@ const fs = require('fs/promises');
 
 const ROLE = 'Voce e o assistente do Gambiarra, um app que monta posts de Discord. Responda somente com texto, seguindo as regras da mensagem. Nao use ferramentas.';
 const TIMEOUT = 120000;
+const PICTURE = /^image\/(png|jpeg)$/;
 const EDITORS = ['.vscode', '.vscode-insiders', '.cursor', '.windsurf'];
 const WIN = process.platform === 'win32';
 const EXE = WIN ? '.exe' : '';
@@ -165,13 +166,30 @@ function prompt(turns, withRole) {
   return `${withRole ? `${ROLE}\n\n` : ''}${rules}\n\n--- Conversa ---\n${talk}\n\nResponda agora à última mensagem do usuário, no formato pedido nas regras.`;
 }
 
+const isAnswer = (data) => data && typeof data === 'object' && typeof data.result === 'string';
+
 function parseJson(stdout) {
   const text = String(stdout || '').trim();
-  try { return JSON.parse(text); } catch {}
-  for (const line of text.split(/\r?\n/).reverse()) {
-    try { return JSON.parse(line); } catch {}
+  for (const chunk of [text, ...text.split(/\r?\n/).reverse()]) {
+    try {
+      const data = JSON.parse(chunk);
+      const hit = (Array.isArray(data) ? data : [data]).findLast(isAnswer);
+      if (hit) return hit;
+    } catch {}
   }
   return null;
+}
+
+const usable = (list) =>
+  (Array.isArray(list) ? list : [])
+    .filter((p) => p && PICTURE.test(p.type) && p.data && p.data.byteLength)
+    .slice(0, 6)
+    .map((p) => ({ type: p.type, data: Buffer.from(p.data) }));
+
+function withPictures(text, pictures) {
+  const content = [{ type: 'text', text }];
+  pictures.forEach((p, i) => content.push({ type: 'text', text: `Imagem ${i + 1}:` }, { type: 'image', source: { type: 'base64', media_type: p.type, data: p.data.toString('base64') } }));
+  return `${JSON.stringify({ type: 'user', message: { role: 'user', content } })}\n`;
 }
 
 function run(cmd, flags, input, cwd) {
@@ -210,10 +228,10 @@ function failure(res, text) {
   return { ok: false, code: 'failed' };
 }
 
-async function askClaude(cmd, turns, cwd) {
+async function askClaude(cmd, turns, pictures, cwd) {
   const roleFile = path.join(cwd, 'papel.txt');
   await fs.writeFile(roleFile, ROLE, 'utf8');
-  const base = '-p --output-format json';
+  const base = pictures.length ? '-p --input-format stream-json --output-format stream-json --verbose' : '-p --output-format json';
   const full = `${base} --model haiku --system-prompt-file "${roleFile}" --disallowedTools "*" --no-session-persistence --max-turns 1`;
   const read = (res) => {
     const data = parseJson(res.out);
@@ -221,16 +239,20 @@ async function askClaude(cmd, turns, cwd) {
     if (!res.cancelled && !res.timedOut && res.code === 0 && data && !data.is_error && text.trim()) return { ok: true, text };
     return failure(res, text);
   };
-  const input = prompt(turns, false);
+  const text = prompt(turns, false);
+  const input = pictures.length ? withPictures(text, pictures) : text;
   let result = read(await run(cmd, full, input, cwd));
   if (result.code === 'flags') result = read(await run(cmd, base, input, cwd));
   return result;
 }
 
-async function askCodex(cmd, turns, cwd) {
+async function askCodex(cmd, turns, pictures, cwd) {
   const outFile = path.join(cwd, 'resposta.txt');
   await fs.rm(outFile, { force: true });
-  const res = await run(cmd, `exec --skip-git-repo-check -o "${outFile}" -`, prompt(turns, true), cwd);
+  const shots = pictures.map((p, i) => ({ file: path.join(cwd, `imagem-${i + 1}.${p.type === 'image/png' ? 'png' : 'jpg'}`), data: p.data }));
+  await Promise.all(shots.map((s) => fs.writeFile(s.file, s.data)));
+  const res = await run(cmd, `exec ${shots.map((s) => `-i "${s.file}" `).join('')}--skip-git-repo-check -o "${outFile}" -`, prompt(turns, true), cwd);
+  await Promise.all(shots.map((s) => fs.rm(s.file, { force: true }).catch(() => {})));
   let text = '';
   try { text = await fs.readFile(outFile, 'utf8'); } catch {}
   if (!text.trim()) text = String(res.out || '');
@@ -238,20 +260,21 @@ async function askCodex(cmd, turns, cwd) {
   return failure(res, text);
 }
 
-async function ask(turns, dataDir) {
+async function ask(turns, images, dataDir) {
   await loadManual(dataDir);
   const hit = await find();
   if (!hit) return { ok: false, code: 'missing' };
   if (running) return { ok: false, code: 'failed' };
   const cwd = path.join(dataDir, 'ia');
   try { await fs.mkdir(cwd, { recursive: true }); } catch { return { ok: false, code: 'failed' }; }
+  const pictures = usable(images);
   let result;
   try {
-    result = hit.provider === 'codex' ? await askCodex(hit.cmd, turns, cwd) : await askClaude(hit.cmd, turns, cwd);
+    result = hit.provider === 'codex' ? await askCodex(hit.cmd, turns, pictures, cwd) : await askClaude(hit.cmd, turns, pictures, cwd);
   } catch {
     result = { ok: false, code: 'failed' };
   }
-  return result.code === 'flags' ? { ok: false, code: 'failed' } : result;
+  return result.code === 'flags' ? { ok: false, code: pictures.length ? 'old' : 'failed' } : result;
 }
 
 function cancel() {
