@@ -39,9 +39,19 @@ body.drop .ask{border-color:var(--acc);box-shadow:0 0 0 3px var(--soft)}
 .turn.me{justify-self:end;max-width:84%;padding:6px 12px;border-radius:9px;background:var(--s2)}
 .turn.wait{color:var(--mute)}
 .turn.bad{color:var(--red)}
-.did{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600}
-.did .i{color:var(--acc)}
-.did .link{color:var(--mute);margin-left:4px}
+.did{display:flex;gap:9px;font-size:13.5px}
+.did>.i,.spin{flex:none;margin-top:3px}
+.did>.i{color:var(--acc)}
+.did p{font-weight:600;overflow-wrap:anywhere}
+.did ul{display:grid;gap:1px;margin:3px 0 0;color:var(--mute)}
+.did li{overflow-wrap:anywhere}
+.did .rest{color:var(--dim)}
+.deeds{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 4px}
+.did.bad>.i,.did.bad p{color:var(--red)}
+.did:is(.wait,.next,.off,.no)>.i,.did:is(.wait,.next,.off,.no) p{color:var(--mute)}
+.did:is(.next,.off,.no) p{font-weight:500}
+.spin{width:13px;height:13px;border:2px solid var(--s3);border-top-color:var(--acc);border-radius:50%;animation:turn .8s linear infinite}
+@keyframes turn{to{transform:rotate(1turn)}}
 
 .columns{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.06fr);gap:28px}
 .left{min-height:0;display:flex;flex-direction:column;gap:16px}
@@ -138,6 +148,11 @@ textarea.dtitle::placeholder{color:var(--ink)}
 .file img{width:100%;height:100%;object-fit:cover}
 .file button{position:absolute;top:3px;right:3px;display:grid;place-items:center;width:18px;height:18px;border-radius:5px;background:rgb(0 0 0/.68)}
 .file button .i{color:#fff}
+.foot{display:flex;flex-direction:column;gap:12px;flex:none}
+.offer{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;flex:none;padding:9px 10px 9px 16px;border:1px solid var(--line);border-radius:10px;background:var(--s1);font-size:13.5px;color:var(--mute);animation:unfold .14s ease-out}
+.offer p{flex:1 1 190px}
+.offer b{font-weight:600;color:var(--ink)}
+.offer div{display:flex;flex-wrap:wrap;gap:6px}
 .sendrow{display:flex;align-items:center;gap:4px;flex:none}
 .send{flex:1;min-height:42px;justify-content:space-between;padding:0 7px 0 16px;margin-right:6px;font-size:14.5px}
 .send span{overflow:hidden;text-overflow:ellipsis}
@@ -225,6 +240,22 @@ textarea.dtitle::placeholder{color:var(--ink)}
 .add{display:flex;align-items:center;gap:13px;padding:2px;color:var(--dim)}
 .detail .add input[type=text]{min-height:34px;padding:4px 0;border:0;background:none;box-shadow:none}
 .add:focus-within{color:var(--acc)}
+#ditems li.lit{animation:lit 2.4s ease-out}
+@keyframes lit{0%,45%{background:var(--soft)}}
+.family{margin-top:6px}
+.family h3{margin:16px 0 4px}
+.kin{margin:0 -8px}
+.kinrow{display:flex;align-items:center;gap:11px;width:100%;min-height:36px;padding:3px 8px;border-radius:8px}
+.kinrow:hover{background:var(--s2)}
+.kinrow span:not(.ring){flex:0 1 auto;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kinrow small{flex:1;font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kinrow em{font-style:normal;font-size:13.5px;color:var(--mute);font-variant-numeric:tabular-nums}
+.beside{display:flex;align-items:center;gap:13px;min-height:34px;padding:0 12px 0 4px;margin-left:-2px;border-radius:7px;color:var(--mute);font-weight:500}
+.beside:hover{color:var(--ink);background:var(--s2)}
+.newlist{display:flex;flex-wrap:wrap;gap:13px 12px;margin-top:10px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:10px;animation:unfold .14s ease-out}
+.newlist .field{flex:1 1 150px}
+.newlist .wide,.newrow{flex:1 0 100%}
+.newrow{display:flex;gap:8px;margin-top:3px}
 .more{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:13px 12px;margin-top:22px}
 .past{margin-top:20px;font-size:13.5px}
 .past summary{cursor:pointer;width:max-content;font-weight:600;color:var(--mute);list-style:none;border-radius:4px}
@@ -292,7 +323,7 @@ textarea.dtitle::placeholder{color:var(--ink)}
   .form{margin:0;padding:0}
   .out{flex:none}
   .discord{flex:none}
-  .compose .sendrow{position:sticky;bottom:0;padding:10px 0 4px;background:linear-gradient(transparent,var(--bg) 14px);z-index:2}
+  .foot{position:sticky;bottom:0;z-index:2;gap:8px;padding:12px 0 4px;background:linear-gradient(transparent,var(--bg) 14px)}
   .hintline{padding-bottom:4px}
 }
 @container canvas (max-width:699px){

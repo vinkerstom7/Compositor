@@ -52,7 +52,7 @@ export function channelGroups() {
 }
 
 const threadKey = (channel, title) => `${channel}|${String(title || '').trim().toLowerCase()}`;
-const coreName = (s) => plain(s).replace(/\badd[\s-]?ons?\b/g, ' ').replace(/[^a-z0-9]+/g, '');
+export const coreName = (s) => plain(s).replace(/\badd[\s-]?ons?\b/g, ' ').replace(/[^a-z0-9]+/g, '');
 const topicCache = new Map();
 const topicTime = new Map();
 
@@ -86,6 +86,16 @@ export function findTopic(channel, text) {
   if (exact) return exact;
   const core = coreName(raw);
   return core.length < 3 ? null : (list.find((t) => coreName(t.name) === core) ?? null);
+}
+
+export function placeOf(id) {
+  const channel = getServer()?.canais.find((c) => c.id === id);
+  if (channel) return { channel: channel.nome, topic: '' };
+  for (const [name, list] of topicCache) {
+    const hit = list.find((t) => t.id === id);
+    if (hit) return { channel: name, topic: hit.name };
+  }
+  return null;
 }
 
 function rememberThread(channel, title, id) {

@@ -1,8 +1,9 @@
-import { $, app, copy, debounce, emitter, esc, plural, store } from './base.js';
+import { $, app, copy, debounce, emitter, esc, plain, plural, store } from './base.js';
 import { bot, botState } from './bot.js';
-import { MAX_ITEMS, createDemand, demandsChanged, knownAddons, topicOf } from './demandstore.js';
+import { applyEdit, demandName, quoted } from './demandai.js';
+import { MAX_ITEMS, channelOf, createDemand, demandsChanged, inThread, knownAddons, openDemandsOf, topicOf } from './demandstore.js';
 import { channelGroups, deleteMessage, destination, findTopic, isForum, knownTopics, loadTopics, publish, sameName, saveSent, sent } from './discord.js';
-import { addFiles, fileList, files, filesChanged, filesLabel, payload, removeFiles, takeFiles } from './files.js';
+import { addFiles, fileList, files, filesChanged, payload, removeFiles, takeFiles } from './files.js';
 import { icon } from './icons.js';
 import { go } from './nav.js';
 import { canPaste, openChannel, pasteMessage, pastePost } from './paste.js';
@@ -10,7 +11,7 @@ import { demandBox, message } from './preview.js';
 import { allPeople, allRoles, areaRole, keyOf, mention, nameOf, people, roleId, signature, team } from './team.js';
 import { demandFrom, templateOf, templates } from './templates.js';
 import { MAX_LENGTH, firstLine, fixText, linesOf, split, toHtml } from './text.js';
-import { closePop, confirmBox, fail, grow, picker, put, spark, toast } from './ui.js';
+import { closePop, confirmBox, fail, grow, menu, picker, put, spark, toast } from './ui.js';
 
 const drafts = store.get('drafts', {});
 let current = templateOf(store.get('tpl', 'daily')) ? store.get('tpl', 'daily') : 'daily';
@@ -20,8 +21,11 @@ let busy = false;
 let detected = '';
 let touched = new Set();
 let undoClear = null;
+let sending = null;
 
 export const sentSomething = emitter();
+export const postDone = emitter();
+export const settled = () => sending ?? Promise.resolve();
 const save = debounce(() => store.set('drafts', drafts), 250);
 export const flushDrafts = () => store.set('drafts', drafts);
 
@@ -56,7 +60,7 @@ const blank = (id) => {
   const v = drafts[id];
   if (!v) return true;
   return !Object.entries(v).some(([key, x]) => {
-    if (key === '_canal') return false;
+    if (key === '_canal' || key === '_calado') return false;
     const f = t.fields.find((y) => y.key === key);
     if (f && (f.type === 'select' || f.initial)) return false;
     return Array.isArray(x) ? x.length : String(x ?? '').trim();
@@ -67,7 +71,7 @@ const channelNow = (t, v) => v._canal || t.channel || detected || store.get('liv
 
 function mentions(t, v, ctx) {
   const auto = (t.roles?.(v, ctx) ?? []).map((name) => ({ key: `r${roleId(name)}`, id: roleId(name), name: `@${name}`, auto: true })).filter((r) => r.id);
-  const off = !!store.get('nomention', {})[t.id];
+  const off = !!v._calado || !!store.get('nomention', {})[t.id];
   const added = (v._mais ?? []).map((key) => ({ key, id: key.slice(1), name: key === 'everyone' ? '@everyone' : `@${key[0] === 'r' ? (allRoles().find((r) => r.id === key.slice(1))?.name ?? 'cargo') : nameOf(key.slice(1))}` }));
   const on = [...(off ? [] : auto), ...added.filter((a) => off || !auto.some((r) => r.key === a.key))];
   return { auto, on };
@@ -85,9 +89,11 @@ function read() {
   if (to.forum && !v._novo) topic = findTopic(channel, asked || (t.follow ? v.addon : ''));
   const lost = to.forum && !!asked && !topic;
   const ctx = { channel, reply: !!topic || lost };
-  const demand = t.id === 'dem' && channel === t.channel && raw === null;
+  const demand = t.id === 'dem' && raw === null;
   const box = demand && to.via === 'bot';
-  const own = raw ?? fixText(String(t.body(v, ctx) || '').replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n').trim());
+  const lines = demand ? linesOf(v.itens) : [];
+  const shown = lines.length > MAX_ITEMS ? { ...v, itens: lines.slice(0, MAX_ITEMS).join('\n') } : v;
+  const own = raw ?? fixText(String(t.body(shown, ctx) || '').replace(/^\n+/, '').replace(/\n{3,}/g, '\n\n').trim());
   const pings = mentions(t, v, ctx);
   const tail = raw === null && own && !box ? pings.on.map(pingText).join(' ') : '';
   const body = tail ? `${own}\n${tail}` : own;
@@ -97,7 +103,7 @@ function read() {
   const title = opening ? (v._titulo || '').trim() || guess : '';
   const missing = t.fields.filter((f) => f.required && !String(v[f.key] || '').trim() && (!f.when || f.when(v))).map((f) => f.label);
   const parts = split(body);
-  return { t, v, channel, to, topic, lost, asked, opening, demand, box, own, body, parts, pings, title, guess, missing, tags: opening ? (t.tags?.(v) ?? []) : [] };
+  return { t, v, shown, items: lines.length, channel, to, topic, lost, asked, opening, demand, box, own, body, parts, pings, title, guess, missing, tags: opening ? (t.tags?.(v) ?? []) : [] };
 }
 
 const fieldValue = (v, key) => esc(v[key] ?? '');
@@ -147,10 +153,12 @@ function drawForm() {
   $('form').querySelectorAll('textarea').forEach((x) => grow(x));
 }
 
+const placeName = (c) => (c.topic?.name ? `"${c.topic.name.length > 26 ? `${c.topic.name.slice(0, 26)}…` : c.topic.name}"` : `#${c.channel}`);
+
 function sendLabel(c) {
   if (c.to.via === 'paste') return canPaste ? 'Colar no Discord' : 'Copiar mensagem';
-  if (c.topic || c.lost) return `Responder em ${c.topic?.name ? `"${c.topic.name.length > 26 ? `${c.topic.name.slice(0, 26)}…` : c.topic.name}"` : `#${c.channel}`}`;
-  if (c.opening) return `Publicar em #${c.channel}`;
+  if (c.topic || c.lost) return `${c.demand ? 'Colocar' : 'Responder'} em ${placeName(c)}`;
+  if (c.opening || c.demand) return `Publicar em #${c.channel}`;
   return c.parts.length > 1 ? `Enviar ${c.parts.length} mensagens em #${c.channel}` : `Enviar em #${c.channel}`;
 }
 
@@ -163,6 +171,7 @@ function hintFor(c) {
   if (c.title.length > 100) return 'O título passou de 100 letras: o Discord corta o resto.';
   if (c.t.id === 'dem' && raw !== null) return 'Com o texto editado na mão, ela sai como mensagem comum, sem check.';
   if (c.missing.length) return `Faltou ${listed(c.missing)}. Dá pra mandar assim mesmo.`;
+  if (c.items > MAX_ITEMS && c.to.via !== 'paste') return `São ${c.items} itens: sai em ${Math.ceil(c.items / MAX_ITEMS)} checklists no mesmo ${c.to.forum ? 'tópico' : 'canal'}.`;
   if (c.to.via === 'paste') return canPaste ? 'Esse canal não tem envio direto: eu copio e colo no Discord pra você.' : 'Esse canal não tem envio direto: copia e cola no Discord.';
   const tags = c.to.via === 'hook' && c.opening && c.tags.length && !c.to.tags.length ? ` Depois marca ${tagList(c.tags)} no post.` : '';
   return `${c.to.via === 'bot' ? 'Sai pelo bot.' : `Sai como Gambiarra${signature() ? ` · ${signature()}` : ''}.`}${tags}`;
@@ -182,7 +191,7 @@ function drawPreview() {
   const name = c.to.via === 'bot' ? 'Gambiarra' : `Gambiarra${signature() ? ` · ${signature()}` : ''}`;
   const pics = files.length && c.to.via !== 'paste' ? `<div class="pics">${files.map((f) => (f.image ? `<img src="${f.url}" alt="">` : `<span class="att">${icon('file', 16)}${esc(f.name)}</span>`)).join('')}</div>` : '';
   if (!editing) {
-    if (c.box) put($('messages'), message(name, demandBox(demandFrom(c.v), bot.person?.nome)) + (pics ? message(name, pics) : ''));
+    if (c.box) put($('messages'), message(name, demandBox(demandFrom(c.shown), bot.person?.nome)) + (pics ? message(name, pics) : ''));
     else if (c.body || pics) put($('messages'), (c.parts.length ? c.parts : ['']).map((p, i) => message(name, toHtml(p) + (i ? '' : pics))).join(''));
     else put($('messages'), '<p class="ghost">A mensagem aparece aqui do jeito que vai ficar no Discord.</p>');
   }
@@ -190,6 +199,7 @@ function drawPreview() {
   $('rawbtn').textContent = editing ? 'Pronto' : raw === null ? 'Editar texto' : 'Editar texto (mudado)';
   $('rawundo').hidden = raw === null;
   drawPings(c);
+  drawOffer(c);
   put($('files'), fileList());
   $('files').hidden = !files.length;
   const ready = (c.body || files.length) && (!c.opening || c.title);
@@ -217,6 +227,69 @@ function drawPings(c) {
   const chips = c.box ? [] : c.pings.on;
   $('pings').hidden = editing || raw !== null || c.box;
   put($('pings'), `${chips.map((m) => `<span class="pingchip${m.key === 'everyone' ? ' loud' : ''}">${esc(m.name)}<button type="button" data-unping="${esc(m.key)}" aria-label="Não mencionar ${esc(m.name)}">${icon('close', 11)}</button></span>`).join('')}<button type="button" class="link" id="addping">${chips.length ? 'Mencionar mais' : 'Mencionar alguém'}</button>`);
+}
+
+const offered = (c) => (c.t.id === 'dem' && raw === null && !c.topic && !c.lost ? openDemandsOf(c.v.addon) : []);
+const perPlace = (list, c) => [...new Map(list.filter((d) => inThread(d) || channelOf(d) !== c.channel).map((d) => [topicOf(d), d])).values()];
+
+function choose(anchor, list, run) {
+  if (list.length === 1) return run(list[0]);
+  menu(anchor, list.slice(0, 9).map((d) => ({ label: demandName(d), icon: 'tasks', run: () => run(d) })));
+}
+
+function drawOffer(c) {
+  const list = offered(c);
+  $('offer').hidden = !list.length;
+  if (!list.length) return;
+  const [d] = list;
+  const one = list.length === 1;
+  put(
+    $('offer'),
+    `<p>${esc(d.addon)} já tem ${one ? `<b>${esc(quoted(d))}</b> aberta` : `<b>${list.length} demandas</b> abertas`}.</p><div>${c.items ? `<button type="button" class="btn small" data-offer="join">Somar ${plural(c.items, 'item', 'itens')} ${one ? 'nela' : 'em uma delas'}</button>` : ''}${perPlace(list, c).length ? `<button type="button" class="btn small" data-offer="beside">${one ? `Outro checklist no mesmo ${inThread(d) ? 'tópico' : 'canal'}` : 'Outro checklist junto de uma'}</button>` : ''}</div>`
+  );
+}
+
+function goBeside(d) {
+  const channel = channelOf(d);
+  Object.assign(values(), { _canal: channel === template().channel ? '' : channel, topico: inThread(d) ? topicOf(d) : '', _novo: false });
+  save();
+  drawPreview();
+}
+
+const joinText = (old, more, sep) => (!more || plain(old).includes(plain(more)) ? null : [old, more].filter(Boolean).join(sep));
+
+async function joinOpen(d) {
+  const c = read();
+  if (busy) return null;
+  const mine = demandFrom(c.v);
+  busy = true;
+  drawPreview();
+  const out = await applyEdit({ id: d.id, adicionar: mine.itens.map((i) => i.texto), mudar: { oque: joinText(d.oque, mine.oque, '\n'), arquivos: joinText(d.arquivos, mine.arquivos, ' ') } }).catch(() => ({ ok: false, notes: ['Algo deu errado aqui no app. Tenta de novo.'] }));
+  busy = false;
+  drawPreview();
+  if (!out.ok) {
+    fail(out.notes.join(' '));
+    return null;
+  }
+  const old = wipe(c.t.id);
+  if (old.files.length) {
+    openDraft('livre', { texto: '', _canal: channelOf(d), topico: inThread(d) ? topicOf(d) : '' });
+    takeFiles(old.files);
+  }
+  const undo = async () => {
+    const problems = await out.undo();
+    restore(old);
+    return problems;
+  };
+  const back = async () => {
+    const problems = await undo();
+    if (problems.length) fail(problems.join(' '));
+  };
+  toast([out.text, ...out.notes, old.files.length ? 'Os arquivos ficaram aqui, prontos pra mandar no tópico dela.' : ''].filter(Boolean).join(' '), {
+    ms: 12000,
+    actions: [{ label: 'Ver', run: () => go('demandas', { id: d.id, fresh: out.added.map((i) => i.id) }) }, { label: 'Desfazer', run: back }]
+  });
+  return { ...out, undo };
 }
 
 export function redraw() {
@@ -257,6 +330,7 @@ function setPing(key, on) {
   const auto = c.pings.auto.some((r) => r.key === key);
   const off = store.get('nomention', {});
   if (auto) {
+    delete c.v._calado;
     if (on) delete off[current];
     else {
       if (!off[current]) c.v._mais = [...new Set([...(c.v._mais ?? []), ...c.pings.auto.filter((r) => r.key !== key).map((r) => r.key)])];
@@ -324,12 +398,15 @@ function chooseTopic() {
   loadTopics(c.channel).then(() => view?.redraw());
 }
 
-function wipe() {
-  const old = { id: current, draft: drafts[current], raw, files: takeFiles() };
-  const channel = drafts[current]?._canal;
-  drafts[current] = channel ? { _canal: channel } : {};
-  resetRaw();
-  touched = new Set();
+function wipe(id = current) {
+  const open = id === current;
+  const old = { id, draft: drafts[id], raw: open ? raw : null, files: takeFiles() };
+  const channel = drafts[id]?._canal;
+  drafts[id] = channel ? { _canal: channel } : {};
+  if (open) {
+    resetRaw();
+    touched = new Set();
+  }
   flushDrafts();
   redraw();
   return old;
@@ -350,13 +427,13 @@ function clear() {
   $('form').querySelector('input:not([type=date]),textarea')?.focus();
 }
 
-function keep() {
+function keep({ quiet = false } = {}) {
   const saved = store.get('rascunhos', []);
   const c = read();
   saved.unshift({ id: Date.now(), tpl: current, draft: drafts[current], raw, title: c.title || firstLine(c.own) || c.t.label, at: Math.floor(Date.now() / 1000) });
   store.set('rascunhos', saved.slice(0, 60));
-  wipe();
-  toast('Rascunho guardado em Enviadas.', { actions: [{ label: 'Ver', run: () => go('enviadas', { tab: 'rascunhos' }) }] });
+  const { files: loose } = wipe();
+  if (!quiet || loose.length) toast(`Rascunho guardado em Enviadas.${loose.length ? ' Os arquivos não vão junto: anexa de novo quando for usar.' : ''}`, { actions: [{ label: 'Ver', run: () => go('enviadas', { tab: 'rascunhos' }) }] });
 }
 
 export function openDraft(tpl, draft, text = null) {
@@ -370,13 +447,15 @@ export function openDraft(tpl, draft, text = null) {
 }
 
 function keepQuietly(tpl) {
-  if (blank(tpl)) return;
+  if (blank(tpl)) return 0;
   const t = templateOf(tpl);
   const mine = tpl === current;
   const text = mine ? read().own : String(t.body(drafts[tpl], { channel: drafts[tpl]._canal || t.channel, reply: false }) || '');
   const saved = store.get('rascunhos', []);
-  saved.unshift({ id: Date.now(), tpl, draft: drafts[tpl], raw: mine ? raw : null, title: firstLine(text) || t.label, at: Math.floor(Date.now() / 1000) });
+  const id = Date.now();
+  saved.unshift({ id, tpl, draft: drafts[tpl], raw: mine ? raw : null, title: firstLine(text) || t.label, at: Math.floor(id / 1000) });
   store.set('rascunhos', saved.slice(0, 60));
+  return id;
 }
 
 async function paste(c) {
@@ -408,10 +487,8 @@ async function allowEveryone(body) {
 }
 
 async function deliver(c, attached, everyone) {
-  if (c.demand && !c.lost) {
-    const custom = (c.v._titulo || '').trim();
-    return createDemand(demandFrom(c.v), { title: custom, topic: c.topic?.id || '', files: attached, pings: c.pings.on.map(pingText).join(' '), fields: drafts.dem, everyone });
-  }
+  if (c.demand)
+    return createDemand(demandFrom(c.v), { channel: c.channel, title: c.opening ? (c.v._titulo || '').trim() : '', topic: c.topic?.id || '', files: attached, pings: c.pings.on.map(pingText).join(' '), fields: drafts.dem, everyone });
   return publish(
     c.to,
     {
@@ -431,23 +508,27 @@ async function deliver(c, attached, everyone) {
   );
 }
 
+function afterDemand(c, res, old, open, where) {
+  const topico = inThread(res.demand) ? topicOf(res.demand) : '';
+  const _canal = c.channel === c.t.channel ? '' : c.channel;
+  if (res.left) openDraft('dem', { ...old.draft, _titulo: '', _canal, topico, tarefa: res.left.tarefa, itens: res.left.itens.join('\n') });
+  else if (res.lostFiles) openDraft('livre', { texto: '', _canal: c.channel, topico });
+  if (res.lostFiles) takeFiles(old.files);
+  if (res.warning) {
+    fail(`${res.warning} ${res.left ? 'O que faltou ficou aqui, pronto pra tentar de novo.' : 'Deixei eles aqui, prontos pra mandar no tópico dela.'}`, { ms: 14000 });
+    return false;
+  }
+  const parts = res.demands.length;
+  toast(`Demanda publicada em ${where}.${parts > 1 ? ` Saiu em ${parts} checklists, porque cabem ${MAX_ITEMS} itens em cada um.` : ''}`, { ms: 9000, actions: [...open, { label: 'Ver', run: () => go('demandas', { id: res.demand.id }) }] });
+  return true;
+}
+
 function afterSend(c, res) {
   spark($('send'));
-  const old = wipe();
+  const old = wipe(c.t.id);
   const open = res.record?.link ? [{ label: 'Abrir', run: () => app.openDiscord(res.record.link) }] : [];
   const where = c.topic?.name ? `"${c.topic.name}"` : `#${c.channel}`;
-  if (res.demand) {
-    const actions = [...open, { label: 'Ver', run: () => go('demandas', { id: res.demand.id }) }];
-    const rest = res.extra > 0 ? linesOf(old.draft.itens).slice(-res.extra) : [];
-    if (rest.length) openDraft('dem', { ...old.draft, _titulo: '', tarefa: `${(old.draft.tarefa || 'Tarefa').slice(0, 80)} (parte 2)`, itens: rest.join('\n') });
-    if (res.warning) {
-      openDraft('livre', { texto: '', _canal: c.channel, topico: topicOf(res.demand) });
-      takeFiles(old.files);
-      return fail(`${res.warning} Deixei eles aqui, prontos pra mandar no tópico dela.`, { ms: 14000 });
-    }
-    toast(`Demanda publicada em ${where}.${rest.length ? ` Cabem ${MAX_ITEMS} itens em cada uma, então deixei ${rest.length === 1 ? 'o que faltou' : `os ${rest.length} que faltaram`} aqui pra uma parte 2.` : ''}`, { ms: rest.length ? 14000 : 9000, actions });
-    return;
-  }
+  if (res.demand) return afterDemand(c, res, old, open, where);
   const tags = res.record?.opened && res.record.via === 'hook' && c.tags.length && !c.to.tags.length ? ` Marca ${tagList(c.tags)} no post.` : '';
   const drop = async () => {
     const r = res.record;
@@ -464,18 +545,23 @@ function afterSend(c, res) {
     ms: 11000,
     actions: [...open, res.record.via === 'hook' ? { label: 'Apagar', run: drop } : { label: 'Editar', run: () => go('enviadas', { message: res.record.parts[0].id }) }]
   });
+  return true;
 }
 
-export async function submit() {
+async function sendNow() {
   const c = read();
-  if (busy || $('send').disabled) return;
-  if (c.to.via === 'paste') return paste(c);
+  if (busy || $('send').disabled) return false;
+  if (c.to.via === 'paste') {
+    await paste(c);
+    return false;
+  }
   if (c.lost) {
     fail(`Não achei o tópico "${c.asked}" em #${c.channel}.`);
-    return chooseTopic();
+    chooseTopic();
+    return false;
   }
   const answer = await allowEveryone(c.body);
-  if (!answer.go) return;
+  if (!answer.go) return false;
   busy = true;
   drawPreview();
   let res;
@@ -488,10 +574,18 @@ export async function submit() {
   drawPreview();
   if (!res.ok) {
     if (res.record) sentSomething.emit(res.record);
-    return fail(res.record ? `Parei na mensagem ${res.record.parts.length + 1} de ${c.parts.length}: ${res.error}` : res.error);
+    fail(res.record ? `Parei na mensagem ${res.record.parts.length + 1} de ${c.parts.length}: ${res.error}` : res.error);
+    return false;
   }
   sentSomething.emit(res.record);
-  afterSend(c, res);
+  const clean = afterSend(c, res);
+  postDone.emit({ id: c.t.id, clean });
+  return true;
+}
+
+export function submit() {
+  sending ??= sendNow().finally(() => { sending = null; });
+  return sending;
 }
 
 export async function detect({ manual = false } = {}) {
@@ -511,22 +605,34 @@ export async function detect({ manual = false } = {}) {
   if (manual) toast(`Canal aberto: #${name}`);
 }
 
-export function fillFrom(id, fields) {
-  const t = templateOf(id);
-  if (!t || !fields || typeof fields !== 'object') return null;
+const namesIn = (x) => (Array.isArray(x) ? x : String(x).split(/[,\n]/)).map((y) => String(y).replace(/^@/, '').trim()).filter(Boolean);
+
+function readPings(x) {
+  const names = namesIn(x === false ? 'ninguem' : x);
+  if (names.some((n) => plain(n) === 'ninguem')) return { _calado: true, _mais: [] };
+  const keys = names.flatMap((name) => {
+    if (/^(everyone|todos|todo mundo)$/.test(plain(name))) return ['everyone'];
+    const role = allRoles().find((r) => plain(r.name) === plain(name));
+    const person = allPeople().find((p) => plain(p.name) === plain(name));
+    return role ? [`r${role.id}`] : person ? [`u${person.key}`] : [];
+  });
+  return keys.length ? { _mais: [...new Set(keys)] } : {};
+}
+
+function readFill(t, fields) {
   const next = {};
   for (const f of t.fields) {
     let x = fields[f.key];
     if (x == null) continue;
     if (f.type === 'people') {
-      const names = (Array.isArray(x) ? x : String(x).split(/[,\n]/)).map((y) => String(y).trim().toLowerCase());
-      const keys = allPeople().filter((p) => names.includes(p.name.toLowerCase())).map((p) => p.key);
-      if (keys.length) next[f.key] = keys;
+      const names = namesIn(x).map(plain);
+      const keys = allPeople().filter((p) => names.includes(plain(p.name))).map((p) => p.key);
+      if (keys.length) next[f.key] = keys.slice(0, 5);
       continue;
     }
     x = (Array.isArray(x) ? x.join('\n') : String(x)).slice(0, 6000);
-    if (f.type === 'select' && !f.options.includes(x)) continue;
-    if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(x)) continue;
+    if (f.type === 'select') x = f.options.find((o) => plain(o) === plain(x));
+    if (x === undefined || (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(x))) continue;
     next[f.key] = f.type === 'list' ? linesOf(x).join('\n') : x;
   }
   if (t.perPerson)
@@ -535,22 +641,65 @@ export function fillFrom(id, fields) {
         const x = fields[key];
         if (x != null) next[key] = linesOf(Array.isArray(x) ? x.join('\n') : String(x)).join('\n').slice(0, 3000);
       }
-  if (typeof fields.topico === 'string' && fields.topico.trim()) next.topico = fields.topico.trim().slice(0, 200);
-  if (!t.channel && typeof fields.canal === 'string') {
-    const channel = channelGroups().flatMap((g) => g.names).find((name) => sameName(name, fields.canal));
-    if (channel) next._canal = channel;
-  }
-  if (typeof fields.titulo_post === 'string' && fields.titulo_post.trim()) next._titulo = fields.titulo_post.trim().slice(0, 100);
   if (!Object.keys(next).length) return null;
-  const old = { id, draft: drafts[id], before: current };
-  drafts[id] = { ...Object.fromEntries(Object.entries(drafts[id] ?? {}).filter(([k]) => ['_canal', '_mais'].includes(k))), ...next };
+  const channel = typeof fields.canal === 'string' && channelGroups().flatMap((g) => g.names).find((name) => sameName(name, fields.canal));
+  if (channel) next._canal = channel === t.channel ? '' : channel;
+  if (typeof fields.topico === 'string' && fields.topico.trim()) next.topico = fields.topico.trim().slice(0, 200);
+  else if (fields.post_novo === true) next._novo = !!t.follow;
+  if (typeof fields.titulo_post === 'string' && fields.titulo_post.trim()) next._titulo = fields.titulo_post.trim().slice(0, 100);
+  return fields.mencionar == null ? next : { ...next, ...readPings(fields.mencionar) };
+}
+
+const IDENTITY = ['addon', 'tarefa', 'nome', 'equipe', 'assunto'];
+
+function isAnother(t, old, next, mine) {
+  const keys = IDENTITY.filter((k) => t.fields.some((f) => f.key === k));
+  return keys.length ? keys.some((k) => plain(old[k]) && plain(old[k]) !== plain(next[k])) : !mine;
+}
+
+export function fillFrom(id, fields, { spare = true, mine = false } = {}) {
+  const t = templateOf(id);
+  const next = t && fields && typeof fields === 'object' ? readFill(t, fields) : null;
+  if (!next) return null;
+  const old = { draft: drafts[id], before: current, raw };
+  const kept = spare && !blank(id) && isAnother(t, old.draft, next, mine) ? keepQuietly(id) : 0;
+  drafts[id] = { ...Object.fromEntries(Object.entries(drafts[id] ?? {}).filter(([k]) => ['_canal', '_mais', '_calado'].includes(k))), ...next };
   if (t.fields.some((f) => f.extra && next[f.key])) store.set('more', true);
   flushDrafts();
   selectTemplate(id);
-  return { template: t, undo: () => { drafts[id] = old.draft ?? {}; flushDrafts(); selectTemplate(old.before); } };
+  const stamp = JSON.stringify(drafts[id]);
+  return {
+    template: t,
+    kept,
+    waiting: () => !blank(id),
+    show: () => {
+      if (current !== id) selectTemplate(id);
+      go('escrever');
+    },
+    untouched: () => (id !== current || raw === null) && JSON.stringify(drafts[id]) === stamp,
+    undo: () => {
+      drafts[id] = old.draft ?? {};
+      flushDrafts();
+      selectTemplate(old.before);
+      raw = old.raw;
+      drawPreview();
+      if (kept) store.set('rascunhos', store.get('rascunhos', []).filter((d) => d.id !== kept));
+    }
+  };
 }
 
-export const snapshot = () => ({ template: template(), values: values(), files: files.length });
+export const snapshot = () => {
+  const c = read();
+  return { template: c.t, values: c.v, files: files.length, channel: c.channel, topic: c.topic?.name || (c.topic ? 'o do link' : ''), edited: raw !== null };
+};
+export const sendText = () => $('sendlabel').textContent;
+export const canSend = () => !$('send').disabled;
+export const openOffer = () => {
+  const c = read();
+  const list = c.items ? offered(c) : [];
+  return { list, join: (anchor) => new Promise((done) => choose(anchor, list, (d) => done(joinOpen(d)))) };
+};
+export { keep as keepDraft };
 export { areaRole };
 
 const onInput = (e) => {
@@ -632,8 +781,16 @@ export function startCompose() {
   $('rawundo').addEventListener('click', () => { resetRaw(); drawPreview(); });
   $('raw').addEventListener('input', () => { raw = $('raw').value; grow($('raw'), 2000); drawPreview(); });
   $('send').addEventListener('click', submit);
+  $('offer').addEventListener('click', (e) => {
+    const button = e.target.closest('[data-offer]');
+    if (!button) return;
+    const c = read();
+    const list = offered(c);
+    if (button.dataset.offer === 'join') choose(button, list, joinOpen);
+    else choose(button, perPlace(list, c), goBeside);
+  });
   $('clear').addEventListener('click', clear);
-  $('keep').addEventListener('click', keep);
+  $('keep').addEventListener('click', () => keep());
   $('attach').addEventListener('click', () => $('pickfile').click());
   $('pickfile').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
   $('files').addEventListener('click', (e) => {
@@ -651,7 +808,10 @@ export function startCompose() {
   filesChanged.on(drawPreview);
   team.on(redraw);
   botState.on(drawPreview);
-  demandsChanged.on(() => { $('addons').innerHTML = knownAddons().map((n) => `<option value="${esc(n)}">`).join(''); });
+  demandsChanged.on(() => {
+    $('addons').innerHTML = knownAddons().map((n) => `<option value="${esc(n)}">`).join('');
+    if (current === 'dem') drawPreview();
+  });
   let width = 0;
   new ResizeObserver(([entry]) => {
     if (Math.abs(entry.contentRect.width - width) < 2) return;

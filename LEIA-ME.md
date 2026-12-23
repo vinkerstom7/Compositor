@@ -17,7 +17,7 @@ O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com 
 ## Telas
 
 - **Escrever:** escolhe o modelo, preenche os campos e confere a prévia. Em cima dela dá pra trocar o canal, o tópico e o título.
-- **Demandas:** tarefas com responsável, prazo e checklist. Marca check, muda o status, edita e apaga, e a mensagem do Discord muda junto.
+- **Demandas:** tarefas com responsável, prazo e checklist. Marca check, muda o status, edita e apaga, e a mensagem do Discord muda junto. Um tópico aceita vários checklists, cada um com nome, prazo e pessoa. Acima de 25 itens, o app abre a parte 2 no mesmo tópico.
 - **Enviadas:** tudo que saiu pelo app, pra editar, apagar ou usar de novo. Os rascunhos também ficam aqui.
 - **Ajustes:** bot, equipe, canais, cor, janela, escrita e chat de IA.
 
@@ -31,7 +31,11 @@ Em **Ajustes > Bot do Discord**, clique em **Conectar ao bot** e digite `/conect
 
 ## Chat de IA
 
-Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo do app: você conta o que fez e ele preenche os campos. Dá pra anexar, colar ou arrastar imagem, que ele olha e coloca no post. Também marca check nas demandas. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em **Ajustes > Chat de IA**.
+Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo do app: você conta o que fez e ele preenche os campos. Dá pra anexar, colar ou arrastar imagem, que ele olha e coloca no post.
+
+Ele também mexe no que já existe: coloca, tira, reescreve e marca item de demanda, muda prazo, pessoa, área e status, cria outro checklist no mesmo tópico e deixa pronta a correção de uma mensagem já enviada. O que ele muda numa demanda tem **Desfazer**, e apagar sempre pede a sua confirmação.
+
+Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em **Ajustes > Chat de IA**.
 
 ## Lançar uma versão nova
 

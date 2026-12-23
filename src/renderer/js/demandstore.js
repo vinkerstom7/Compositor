@@ -1,6 +1,6 @@
-import { emitter, isId, newId, now, store, toDay } from './base.js';
+import { emitter, isId, newId, now, store, toDay, today } from './base.js';
 import { ask, bot, botState, why } from './bot.js';
-import { channelLink, deleteMessage, destination, editMessage, findTopic, forgetThread, hooks, knownTopics, publish, readMessage, saveSent, sent } from './discord.js';
+import { channelLink, coreName, deleteMessage, destination, editMessage, findTopic, forgetThread, hooks, isForum, knownTopics, placeOf, publish, readMessage, sameName, saveSent, sent } from './discord.js';
 import { keyOf, nameOf, signature } from './team.js';
 import { AREA_LABEL, STATUSES, demandBody, demandTitle, readDemand } from './templates.js';
 import { MAX_LENGTH, linesOf } from './text.js';
@@ -136,36 +136,87 @@ const payloadOf = (d, title) => ({
   status: d.status
 });
 
-export async function createDemand(d, { title = '', topic = '', files = [], pings = '', fields } = {}) {
-  const items = d.itens.slice(0, MAX_ITEMS);
-  const extra = d.itens.length - items.length;
-  const draft = { ...d, itens: items };
-  const to = destination(CHANNEL);
-  if (to.via === 'bot') {
-    const res = await ask('POST', 'demandas', { ...payloadOf(draft, title), ...(topic ? { topico: topic } : {}) });
+const nameOnly = (d) => d.tarefa || d.titulo || '';
+const partBase = (name) => name.replace(/\s*\(\d{1,2}\)$/, '');
+const partNumber = (name) => Number(/\((\d{1,2})\)$/.exec(name)?.[1] ?? 1);
+const partName = (name, n) => `${clip(partBase(name), 84)} (${n})`;
+
+export const channelOf = (d) => d.canal || placeOf(topicOf(d))?.channel || CHANNEL;
+export const inThread = (d) => (isLocal(d) ? !!d.topico : placeOf(topicOf(d))?.topic !== '');
+export const opensTopic = (d) => (d.msg || topicOf(d)) === topicOf(d);
+
+async function createOne(d, { channel, title, topic, files, pings, fields, quiet, everyone }) {
+  const to = destination(channel);
+  if (to.via === 'bot' || (topic && bot.linked && bot.online)) {
+    const place = topic ? { topico: topic } : sameName(channel, CHANNEL) ? {} : { canal: to.id };
+    const res = await ask('POST', 'demandas', { ...payloadOf(d, title), ...place, avisar: !quiet });
     if (!res.ok) return { ok: false, error: why(res) };
     const made = putRemote(res.data);
     if (files.length) {
-      const place = /channels\/\d+\/(\d+)/.exec(made.link)?.[1];
-      const more = await ask('POST', `enviar/${place}`, { allowed_mentions: { parse: [] } }, files, 'dem');
-      if (!more.ok) return { ok: true, demand: made, record: { link: made.link }, warning: `A demanda saiu, mas os arquivos não: ${why(more)}` };
+      const more = await ask('POST', `enviar/${topicOf(made)}`, { allowed_mentions: { parse: [] } }, files, 'dem');
+      if (!more.ok) return { ok: true, demand: made, record: { link: made.link }, lostFiles: true, warning: `A demanda saiu, mas os arquivos não: ${why(more)}` };
     }
-    return { ok: true, demand: made, record: { link: made.link }, extra };
+    return { ok: true, demand: made, record: { link: made.link } };
   }
-  const name = title || demandTitle(draft) || clip(draft.oque.split('\n')[0] || draft.itens[0]?.texto || 'Demanda', 90);
-  const fresh = { ...draft, id: `l${newId()}`, via: 'hook', titulo: name, autor: { nome: signature() }, canal: CHANNEL, marcas: pings, criada: now(), mudou: now() };
-  const res = await publish(to, { parts: [bodyFor(fresh)], files, title: name, key: name, topic, tags: ['a fazer', draft.area].filter(Boolean), template: 'dem', fields: structuredClone(fields) });
+  const name = title || demandTitle(d) || clip(d.oque.split('\n')[0] || d.itens[0]?.texto || 'Demanda', 90);
+  const fresh = { ...d, id: `l${newId()}`, via: 'hook', titulo: name, autor: { nome: signature() }, canal: channel, marcas: quiet ? '' : pings, criada: now(), mudou: now() };
+  const res = await publish(to, { parts: [bodyFor(fresh)], files, everyone, title: name, key: name, topic, tags: ['a fazer', d.area].filter(Boolean), template: 'dem', fields: structuredClone(fields) });
   if (!res.record) return res;
   Object.assign(fresh, { topico: res.record.topic, msg: res.record.parts[0].id, link: res.record.link });
   res.record.demand = fresh.id;
   if (res.record.via === 'hook') saveSent();
   local.unshift(fresh);
   note(fresh, 'criou');
-  return { ok: true, demand: fresh, record: res.record, extra };
+  return { ok: true, demand: fresh, record: res.record };
 }
 
-const NAMES = { addon: 'o addon', tarefa: 'a tarefa', titulo: 'o título', area: 'a área', oque: 'a descrição', pronto: 'o pronto quando', arquivos: 'os arquivos', responsaveis: 'os responsáveis', prazo: 'o prazo', data: 'a data' };
-const naming = (keys) => keys.map((k) => NAMES[k]).join(', ');
+const numbered = (itens) => itens.map((i, n) => ({ feito: false, ...i, id: n + 1 }));
+
+export async function createDemand(d, { channel = CHANNEL, title = '', topic = '', files = [], pings = '', fields = {}, quiet = false, everyone = false } = {}) {
+  const first = await createOne({ ...d, itens: numbered(d.itens.slice(0, MAX_ITEMS)) }, { channel, title, topic, files, pings, fields, quiet, everyone });
+  if (!first.ok) return first;
+  const place = first.demand.topico || (isForum(channel) ? topicOf(first.demand) : '');
+  const name = nameOnly(d) || title || 'Checklist';
+  const demands = [first.demand];
+  for (let at = MAX_ITEMS; at < d.itens.length; at += MAX_ITEMS) {
+    const next = { ...d, tarefa: partName(name, partNumber(name) + demands.length), titulo: '', oque: '', pronto: '', arquivos: '', itens: numbered(d.itens.slice(at, at + MAX_ITEMS)) };
+    const res = await createOne(next, { channel, title: '', topic: place, files: [], pings: '', fields, quiet: true });
+    if (!res.ok) return { ...first, demands, left: { tarefa: next.tarefa, itens: d.itens.slice(at).map((i) => i.texto) }, warning: [first.warning, `Saíram ${at} itens e parei aí: ${res.error}`].filter(Boolean).join(' ') };
+    demands.push(res.demand);
+  }
+  return { ...first, demands };
+}
+
+export const siblingsOf = (d) => {
+  const place = topicOf(d);
+  return place ? allDemands().filter((x) => x.id !== d.id && topicOf(x) === place).sort((a, b) => a.criada - b.criada) : [];
+};
+
+const emptiesTopic = (d) => inThread(d) && opensTopic(d) && !siblingsOf(d).length;
+
+export async function continueDemand(d, itens) {
+  const base = partBase(nameOnly(d));
+  const family = [d, ...siblingsOf(d)].filter((x) => partBase(nameOnly(x)) === base);
+  const room = family.find((x) => x.id !== d.id && x.status !== 'pronta' && x.itens.length + itens.length <= MAX_ITEMS);
+  if (room) {
+    const had = new Set(room.itens.map((i) => i.id));
+    const res = await changeItems(room.id, (list) => [...list, ...itens]);
+    return { ...res, demands: [], added: res.ok ? res.demand.itens.filter((i) => !had.has(i.id)).map((i) => i.id) : [] };
+  }
+  const { addon, area, responsaveis, prazo } = d;
+  return createDemand(
+    { addon, area, responsaveis: [...responsaveis], prazo, data: today(), tarefa: partName(base || 'Checklist', Math.max(...family.map((x) => partNumber(nameOnly(x)))) + 1), oque: '', pronto: '', arquivos: '', status: 'a fazer', itens },
+    { channel: channelOf(d), topic: isLocal(d) ? d.topico : topicOf(d), quiet: true }
+  );
+}
+
+export function openDemandsOf(addon) {
+  const core = coreName(addon);
+  return core.length < 3 ? [] : allDemands().filter((d) => d.status !== 'pronta' && coreName(d.addon) === core).sort((a, b) => b.mudou - a.mudou);
+}
+
+const NAMES = { addon: 'o addon', tarefa: 'a tarefa', titulo: 'o título', area: 'a área', oque: 'a descrição', pronto: 'o pronto quando', arquivos: 'os arquivos', responsaveis: 'os responsáveis', prazo: 'o prazo', data: 'a data', itens: 'o checklist' };
+export const naming = (keys) => keys.map((k) => NAMES[k]).join(', ');
 const same = (a, b) => JSON.stringify(a ?? '') === JSON.stringify(b ?? '');
 const GONE = { ok: false, error: 'Essa demanda não existe mais.' };
 
@@ -186,44 +237,45 @@ async function patchRemote(id, build) {
   return { ok: false, error: 'Tem muita gente mexendo nessa demanda agora. Tenta de novo.' };
 }
 
-export async function changeDemand(id, patch) {
+const labels = (items) => items.map(({ id, texto }) => [id, texto]);
+const asSent = (items) => items.map(({ id, ...i }) => (id ? { id, texto: i.texto } : i));
+
+export async function editDemand(id, { fields = {}, items = (now) => now }) {
   const d = findDemand(id);
   if (!d) return GONE;
+  const shape = (now) => items(structuredClone(now)).slice(0, MAX_ITEMS);
   if (!isLocal(d))
-    return patchRemote(id, (now) => Object.fromEntries(Object.entries(patch).map(([k, v]) => [k, k === 'responsaveis' ? v.filter(isId) : v]).filter(([k, v]) => !same(v, now[k]))));
-  const keys = Object.keys(patch).filter((k) => TEXT.includes(k) && !same(patch[k], d[k]));
-  if (!keys.length) return { ok: true, demand: d };
+    return patchRemote(id, (mine) => {
+      const body = Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, k === 'responsaveis' ? v.filter(isId) : v]).filter(([k, v]) => !same(v, mine[k])));
+      const next = shape(mine.itens);
+      return same(labels(next), labels(mine.itens)) ? body : { ...body, itens: asSent(next) };
+    });
+  const keys = Object.keys(fields).filter((k) => TEXT.includes(k) && !same(fields[k], d[k]));
   const before = Object.fromEntries(keys.map((k) => [k, structuredClone(d[k])]));
-  for (const k of keys) d[k] = patch[k];
+  let number = Math.max(0, ...d.itens.map((i) => i.id)) + 1;
+  const next = shape(d.itens).map((i) => ({ feito: false, ...i, id: i.id || number++ }));
+  if (!same(labels(next), labels(d.itens))) {
+    keys.push('itens');
+    before.itens = structuredClone(d.itens);
+    d.itens = next;
+  }
+  if (!keys.length) return { ok: true, demand: d };
+  for (const k of keys) if (k !== 'itens') d[k] = fields[k];
   note(d, `mudou ${naming(keys)}`, before);
   const res = await sync(d);
   return { ok: true, demand: d, warning: res.ok ? '' : res.error };
 }
 
-const labels = (items) => items.map(({ id, texto }) => [id, texto]);
+export const changeDemand = (id, fields) => editDemand(id, { fields });
+export const changeItems = (id, items) => editDemand(id, { items });
 
-export async function changeItems(id, change) {
-  const d = findDemand(id);
-  if (!d) return GONE;
-  if (!isLocal(d))
-    return patchRemote(id, ({ itens }) => {
-      const next = change(itens).slice(0, MAX_ITEMS);
-      return same(labels(next), labels(itens)) ? {} : { itens: next.map(({ id: n, ...i }) => (n ? { id: n, texto: i.texto } : i)) };
-    });
-  const before = { itens: structuredClone(d.itens) };
-  let number = Math.max(0, ...d.itens.map((i) => i.id)) + 1;
-  d.itens = change(structuredClone(d.itens)).slice(0, MAX_ITEMS).map((i) => ({ feito: false, ...i, id: i.id || number++ }));
-  if (same(labels(before.itens), labels(d.itens))) return { ok: true, demand: d };
-  note(d, 'mudou o checklist', before);
-  const res = await sync(d);
-  return { ok: true, demand: d, warning: res.ok ? '' : res.error };
-}
+export const doer = () => bot.person?.nome || signature() || 'alguém';
 
 function tick(d, itemId, on) {
   const item = d.itens.find((i) => i.id === itemId);
   if (!item) return null;
   const old = { ...item };
-  Object.assign(item, on ? { feito: true, por: bot.person?.nome || signature() || 'alguém', em: now() } : { feito: false, por: null, em: null });
+  Object.assign(item, on ? { feito: true, por: doer(), em: now() } : { feito: false, por: null, em: null });
   return old;
 }
 
@@ -285,20 +337,23 @@ export async function removeDemand(id) {
   if (isLocal(d)) {
     const res = await deleteMessage(d.canal, d.msg, d.topico);
     if (!res.ok) return res;
+    const leftover = emptiesTopic(d);
     forgetDemand(id);
-    return { ok: true, leftover: true, link: d.link };
+    return { ok: true, leftover, link: d.link };
   }
+  const whole = emptiesTopic(d);
   const res = await ask('DELETE', `demandas/${id}`);
   if (!res.ok && res.code !== 404) return { ok: false, error: why(res) };
   dropRemote(id);
+  if (whole) forgetThread(topicOf(d));
   return { ok: true };
 }
 
 export function forgetDemand(id) {
   const i = local.findIndex((d) => d.id === id);
   if (i < 0) return;
-  const [d] = local.splice(i, 1);
-  forgetThread(d.topico);
+  if (emptiesTopic(local[i])) forgetThread(local[i].topico);
+  local.splice(i, 1);
   const r = sent.findIndex((x) => x.demand === id);
   if (r >= 0) sent.splice(r, 1);
   saveSent();
@@ -324,8 +379,7 @@ const pastItems = (old, current) => {
 
 export async function restore(id, before) {
   const { status, itens, ...fields } = before;
-  let res = Object.keys(fields).length ? await changeDemand(id, fields) : { ok: true };
-  if (res.ok && itens) res = await changeItems(id, (now) => pastItems(itens, now));
+  let res = await editDemand(id, { fields, items: (now) => (itens ? pastItems(itens, now) : now) });
   if (res.ok && status) res = await setStatus(id, status);
   return res;
 }
@@ -407,7 +461,7 @@ export async function moveToBot(onStep) {
   let error = '';
   for (const [i, d] of list.entries()) {
     onStep?.(i + 1, list.length);
-    const res = await ask('POST', 'demandas', { ...payloadOf(d, d.titulo), topico: d.topico });
+    const res = await ask('POST', 'demandas', { ...payloadOf(d, d.titulo), topico: topicOf(d) });
     if (!res.ok) {
       error = why(res);
       if (res.offline || res.code === 401) break;

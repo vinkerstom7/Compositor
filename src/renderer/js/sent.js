@@ -1,7 +1,7 @@
-import { $, ago, app, clockOf, copy, dayFull, dayOf, esc, plain, plural, store } from './base.js';
+import { $, ago, app, clockOf, copy, dayFull, dayOf, esc, plain, plural, sleep, store } from './base.js';
 import { ask, bot, botState, why } from './bot.js';
 import { openDraft, sentSomething } from './compose.js';
-import { findDemand } from './demandstore.js';
+import { allDemands, findDemand, topicOf } from './demandstore.js';
 import { channelLink, deleteMessage, editMessage, isForum, saveSent, sent } from './discord.js';
 import { icon } from './icons.js';
 import { currentView, go, register } from './nav.js';
@@ -15,9 +15,11 @@ let tab = 'enviadas';
 let search = '';
 let openKey = '';
 let editing = false;
+let wanted = null;
 let remote = [];
 let more = false;
-let loading = false;
+let loading = null;
+let loadedAt = 0;
 
 const channelName = (id) => getServer()?.canais.find((c) => c.id === id)?.nome ?? '';
 
@@ -42,17 +44,26 @@ const list = () => [...sent.map(fromHook), ...(bot.linked ? remote : [])].sort((
 const drafts = () => store.get('rascunhos', []);
 const find = (key) => list().find((r) => r.key === key);
 
-async function load(append = false) {
-  if (!bot.linked || loading) return;
-  loading = true;
+async function fetchPage(append) {
   const last = append ? remote[remote.length - 1]?.at : 0;
   const res = await ask('GET', `enviadas${last ? `?antes=${last}` : ''}`);
-  loading = false;
   if (!res.ok) return;
+  loadedAt = Date.now();
   const page = res.data.enviadas.map(fromBot);
   remote = append ? [...remote, ...page.filter((p) => !remote.some((r) => r.key === p.key))] : page;
   more = page.length === 50;
   if (currentView() === 'enviadas') drawList();
+}
+
+async function load(append = false) {
+  if (!bot.linked) return;
+  loading ??= fetchPage(append).finally(() => { loading = null; });
+  await loading;
+}
+
+export async function recentSent(limit = 2500) {
+  if (bot.linked && bot.online && Date.now() - loadedAt > 30000) await Promise.race([load(), sleep(limit)]);
+  return list().filter((r) => !r.demand);
 }
 
 const heading = (r) => (r.opened ? r.title : '') || firstLine(r.parts[0]?.text || '', 70) || (r.files?.length ? r.files.join(', ') : 'Sem texto');
@@ -113,7 +124,7 @@ function drawDetail() {
   const when = `${dayName(r.at)} às ${clockOf(r.at)}`;
   const text = (p, i) =>
     editing
-      ? `<label class="editpart"><textarea data-part="${i}" maxlength="${MAX_LENGTH}" aria-label="Texto da mensagem">${esc(p.text)}</textarea><small></small></label>`
+      ? `<label class="editpart"><textarea data-part="${i}" maxlength="${MAX_LENGTH}" aria-label="Texto da mensagem">${esc(wanted?.[i] ?? p.text)}</textarea><small></small></label>`
       : message(nameOnDiscord(r), p.text ? toHtml(p.text) : '<p class="ghost">Só arquivo, sem texto.</p>', when);
   box.innerHTML = `
     <section class="discord solo">
@@ -133,17 +144,30 @@ function drawDetail() {
 
 const count = (x) => { x.parentElement.querySelector('small').textContent = `${x.value.length}/${MAX_LENGTH}`; };
 
-function show(key) {
+function show(key, texts = null) {
   openKey = key;
-  editing = false;
+  editing = !!texts;
+  wanted = texts;
   drawList();
   drawDetail();
 }
 
+const typed = () => [...$('sdetail').querySelectorAll('[data-part]')].map((x) => x.value.trim());
+
+async function leaveText() {
+  const r = editing && find(openKey);
+  if (!r || typed().every((text, i) => text === r.parts[i].text.trim())) return true;
+  const answer = await confirmBox({ title: 'Salvar as mudanças?', text: 'Você mudou essa mensagem e ainda não salvou no Discord.', options: [{ value: 'save', label: 'Salvar' }, { value: 'drop', label: 'Descartar' }] });
+  return answer === 'drop' || (answer === 'save' && save($('sdetail').querySelector('[data-act=save]')));
+}
+
 async function save(button) {
   const r = find(openKey);
-  const next = [...$('sdetail').querySelectorAll('[data-part]')].map((x) => x.value.trim());
-  if (next.some((t, i) => !t && r.parts[i].text)) return fail('A mensagem não pode ficar vazia. Pra tirar do Discord, usa Apagar.');
+  const next = typed();
+  if (next.some((t, i) => !t && r.parts[i].text)) {
+    fail('A mensagem não pode ficar vazia. Pra tirar do Discord, usa Apagar.');
+    return false;
+  }
   button.disabled = true;
   button.textContent = 'Salvando...';
   const source = r.via === 'hook' ? sent.find((x) => x.id === r.id) : r;
@@ -154,38 +178,54 @@ async function save(button) {
     if (!res.ok) {
       button.disabled = false;
       button.textContent = 'Salvar no Discord';
-      return fail(res.error || why(res));
+      fail(res.error || why(res));
+      return false;
     }
     part.text = text;
     source.edited = true;
   }
   if (r.via === 'hook') saveSent();
-  editing = false;
-  drawList();
-  drawDetail();
+  show(openKey);
   toast('Mensagem mudada no Discord.', { ms: 3000 });
+  return true;
 }
 
-async function drop() {
-  const r = find(openKey);
-  const topic = r.opened && isForum(r.channel);
-  const text = r.via === 'bot' && topic ? 'O tópico inteiro sai do Discord, com a conversa dentro.' : topic ? 'A mensagem sai do Discord, mas o tópico fica lá vazio: webhook não apaga tópico.' : r.parts.length > 1 ? `As ${r.parts.length} mensagens saem do Discord.` : 'Ela sai do Discord pra todo mundo.';
-  if (!(await confirmBox({ title: 'Apagar essa mensagem?', text, options: [{ value: 'yes', label: 'Apagar' }], danger: true }))) return;
+function lossOf(r) {
+  if (!(r.opened && isForum(r.channel))) return r.parts.length > 1 ? `As ${r.parts.length} mensagens saem do Discord.` : 'Ela sai do Discord pra todo mundo.';
+  if (allDemands().some((d) => topicOf(d) === r.topic)) return 'A mensagem sai do Discord. O tópico fica, porque tem checklist nele.';
+  return r.via === 'bot' ? 'O tópico inteiro sai do Discord, com a conversa dentro.' : 'A mensagem sai do Discord, mas o tópico fica lá vazio: webhook não apaga tópico.';
+}
+
+export async function askDrop(key) {
+  const r = find(key);
+  if (!r) return false;
+  const text = lossOf(r);
+  if (!(await confirmBox({ title: 'Apagar essa mensagem?', text, options: [{ value: 'yes', label: 'Apagar' }], danger: true }))) return false;
   if (r.via === 'bot') {
     const res = await ask('DELETE', `enviadas/${r.parts[0].id}`);
-    if (!res.ok && res.code !== 404) return fail(why(res));
-    remote = remote.filter((x) => x.key !== r.key);
+    if (!res.ok && res.code !== 404) {
+      fail(why(res));
+      return false;
+    }
+    remote = remote.filter((x) => x.key !== key);
   } else {
     for (const p of [...r.parts]) {
       const res = await deleteMessage(r.channel, p.id, r.topic);
-      if (!res.ok) return fail(res.error);
+      if (!res.ok) {
+        fail(res.error);
+        return false;
+      }
     }
     sent.splice(sent.findIndex((x) => x.id === r.id), 1);
     saveSent();
   }
-  show('');
-  toast('Apagada do Discord.', r.via === 'hook' && topic && r.link ? { ms: 9000, actions: [{ label: 'Abrir o tópico', run: () => app.openDiscord(r.link) }] } : { ms: 3000 });
+  if (openKey === key) show('');
+  else drawList();
+  toast('Apagada do Discord.', /vazio/.test(text) && r.link ? { ms: 9000, actions: [{ label: 'Abrir o tópico', run: () => app.openDiscord(r.link) }] } : { ms: 3000 });
+  return true;
 }
+
+const drop = () => askDrop(openKey);
 
 function reuse() {
   const r = find(openKey);
@@ -196,7 +236,7 @@ function reuse() {
 const actions = {
   more: () => load(true),
   write: () => go('escrever'),
-  back: () => show(''),
+  back: async () => { if (await leaveText()) show(''); },
   open: () => app.openDiscord(find(openKey).link),
   menu: (anchor) => {
     const r = find(openKey);
@@ -209,7 +249,7 @@ const actions = {
     ]);
   },
   edit: () => { editing = true; drawDetail(); },
-  cancel: () => { editing = false; drawDetail(); },
+  cancel: () => show(openKey),
   demand: () => go('demandas', { id: find(openKey).demand }),
   save,
   reuse,
@@ -218,11 +258,12 @@ const actions = {
 
 export function startSent() {
   const view = $('view-enviadas');
-  view.addEventListener('click', (e) => {
+  view.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]');
     if (act) return actions[act.dataset.act]?.(act);
     const seg = e.target.closest('[data-seg]');
     if (seg) {
+      if (!(await leaveText())) return;
       tab = seg.dataset.id;
       return show('');
     }
@@ -241,7 +282,7 @@ export function startSent() {
       return toast('Rascunho apagado.', { actions: [{ label: 'Desfazer', run: () => { store.set('rascunhos', all); drawList(); } }] });
     }
     const row = e.target.closest('.row[data-key]');
-    if (row && row.dataset.key !== openKey) show(row.dataset.key);
+    if (row && row.dataset.key !== openKey && (await leaveText())) show(row.dataset.key);
   });
   view.addEventListener('input', (e) => {
     if (e.target.id === 'sfind') {
@@ -270,15 +311,17 @@ export function startSent() {
   sentSomething.on(() => load());
   botState.on(() => { if (currentView() === 'enviadas') { drawList(); if (bot.online && !remote.length) load(); } });
   register('enviadas', {
-    enter: ({ tab: want, message: id }) => {
+    enter: async ({ tab: want, message: id, texts }) => {
+      const byId = () => (id ? list().find((r) => r.parts.some((p) => p.id === id)) : null);
+      if (!want && !id && editing) return drawList();
+      if (!(await leaveText())) return;
       if (want) tab = want;
       if (id) tab = 'enviadas';
-      const hit = id && list().find((r) => r.parts.some((p) => p.id === id));
-      show(hit ? hit.key : openKey);
-      load().then(() => {
-        const late = id && !hit && list().find((r) => r.parts.some((p) => p.id === id));
-        if (late) show(late.key);
-      });
+      const hit = byId();
+      show(hit ? hit.key : openKey, hit && texts);
+      await load();
+      const late = hit ? null : byId();
+      if (late) show(late.key, texts);
     }
   });
 }

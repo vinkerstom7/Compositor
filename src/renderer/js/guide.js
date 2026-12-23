@@ -3,13 +3,13 @@ import { mascot } from './brand.js';
 import { toast } from './ui.js';
 
 const NEWS = [
+  ['Vários checklists no tópico', 'Na demanda, clica em Outro checklist neste tópico. Passou de 25 itens, o app abre a parte 2 sozinho.'],
+  ['O chat mexe em tudo', 'O Claudinho (ou o Codex) coloca, tira e marca item, muda prazo, pessoa e status, e corrige mensagem já enviada. Errou, é só desfazer.'],
   ['Imagem no chat', 'Anexa, cola ou arrasta no campo do Claudinho (ou do Codex). Ele olha, escreve, e ela vai junto no post.'],
   ['Demandas', 'Uma tela pra editar, marcar check, mudar o status e apagar depois de enviada.'],
   ['Enviadas', 'Tudo que saiu pelo app fica guardado. Dá pra editar, apagar e usar de novo.'],
-  ['Mais liberdade', 'Escolhe o canal e o tópico em cima da prévia, muda o título clicando nele e manda mesmo faltando campo.'],
-  ['Chat em todo lugar', 'O campo do Claudinho (ou do Codex) fica no topo de qualquer tela e também marca check nas demandas.'],
-  ['Qualquer arquivo', 'Vídeo, .mcaddon, .bbmodel, .zip. Imagem acima de 10 MB o app reduz sozinho.'],
-  ['Visual novo', 'Tudo mais compacto, com prévia igual ao Discord. A cor do app fica em Ajustes.']
+  ['Mais liberdade', 'Escolhe o canal e o tópico em cima da prévia, até pra demanda, muda o título clicando nele e manda mesmo faltando campo.'],
+  ['Qualquer arquivo', 'Vídeo, .mcaddon, .bbmodel, .zip. Imagem acima de 10 MB o app reduz sozinho.']
 ];
 
 const STEPS = () => [
