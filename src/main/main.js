@@ -1,72 +1,42 @@
-const { app, BrowserWindow, ipcMain, globalShortcut, Tray, Menu, shell, nativeImage, dialog } = require('electron');
+const { app, ipcMain, globalShortcut, Tray, Menu, shell, nativeImage, dialog, clipboard } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs/promises');
 const { exec } = require('child_process');
 const net = require('./net');
 const ai = require('./ai');
+const bot = require('./bot');
+const windows = require('./window');
 
-const SIZE = { width: 1120, height: 820, minWidth: 400, minHeight: 520 };
-const ICON = path.join(__dirname, 'tray.png');
+const TRAY_ICON = path.join(__dirname, 'tray.png');
 const APP_ICON = path.join(__dirname, 'icon.png');
 const UPDATE_EVERY = 4 * 60 * 60 * 1000;
+const HIDDEN = '--oculto';
+const CHANNEL = /^https:\/\/discord\.com\/channels\/(\d{5,25})\/(\d{5,25})(?:\/(\d{5,25}))?$/;
 
 app.setPath('userData', path.join(app.getPath('appData'), 'Compositor'));
+app.commandLine.appendSwitch('lang', 'pt-BR');
 
-let win = null;
 let tray = null;
-let quitting = false;
 
-function showWindow() {
-  if (!win) return;
-  if (win.isMinimized()) win.restore();
-  win.show();
-  win.focus();
-}
-
-function createWindow() {
-  win = new BrowserWindow({
-    ...SIZE,
-    frame: false,
-    alwaysOnTop: true,
-    show: false,
-    backgroundColor: '#121212',
-    icon: APP_ICON,
-    webPreferences: {
-      preload: path.join(__dirname, 'preload.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      spellcheck: false
-    }
-  });
-  win.setMenuBarVisibility(false);
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
-  win.once('ready-to-show', showWindow);
-  win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https:\/\//i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
-  });
-  win.webContents.on('will-navigate', (event) => event.preventDefault());
-  win.on('closed', () => { win = null; });
+function notify(channel, payload) {
+  const win = windows.get();
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
 function createTray() {
   try {
-    tray = new Tray(nativeImage.createFromPath(ICON));
+    tray = new Tray(nativeImage.createFromPath(TRAY_ICON));
     tray.setToolTip('Gambiarra');
     tray.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Abrir', click: showWindow },
+      { label: 'Abrir', click: windows.show },
       { type: 'separator' },
-      { label: 'Sair', click: () => { quitting = true; app.quit(); } }
+      { label: 'Sair', click: () => app.quit() }
     ]));
-    tray.on('click', showWindow);
+    tray.on('click', windows.show);
   } catch {
     tray = null;
   }
-}
-
-function notify(channel, payload) {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
 }
 
 const tempFile = (file) => {
@@ -74,58 +44,60 @@ const tempFile = (file) => {
   return path.dirname(full) === path.resolve(os.tmpdir()) && path.basename(full).startsWith('compositor-') ? full : null;
 };
 
-ipcMain.handle('os:platform', () => process.platform);
-ipcMain.handle('os:tmpdir', () => os.tmpdir());
-ipcMain.handle('app:version', () => app.getVersion());
-
-ipcMain.handle('win:hide', () => { if (win) win.minimize(); });
-ipcMain.handle('win:show', () => showWindow());
-ipcMain.handle('win:minimize', () => { if (win) win.minimize(); });
-ipcMain.handle('win:close', () => { if (!win) return; if (tray) win.hide(); else win.minimize(); });
-ipcMain.handle('win:ismax', () => !!win && win.isMaximized());
-ipcMain.handle('win:max', () => {
-  if (!win) return false;
-  if (win.isMaximized()) win.unmaximize(); else win.maximize();
-  return win.isMaximized();
-});
-ipcMain.handle('win:place', (_e, placement) => {
-  if (!win) return SIZE;
-  const p = placement || {};
-  const [w, h] = win.getSize();
-  if (Number(p.width) > 0 || Number(p.height) > 0) win.setSize(Math.round(Number(p.width) || w), Math.round(Number(p.height) || h));
-  const [width, height] = win.getSize();
-  return { width, height };
-});
-
-ipcMain.handle('shortcut:register', (_e, accelerator) => {
-  const acc = String(accelerator || '');
+async function openDiscord(link) {
+  const m = CHANNEL.exec(String(link || ''));
+  if (!m) return false;
+  const target = [m[1], m[2], m[3]].filter(Boolean).join('/');
   try {
-    if (globalShortcut.isRegistered(acc)) globalShortcut.unregister(acc);
-    return globalShortcut.register(acc, () => notify('shortcut', acc));
+    await shell.openExternal(`discord://-/channels/${target}`);
   } catch {
-    return false;
+    await shell.openExternal(m[0]);
   }
+  return true;
+}
+
+ipcMain.handle('app:version', () => app.getVersion());
+ipcMain.handle('app:discord', (_e, link) => openDiscord(link));
+ipcMain.handle('app:copy', (_e, text) => clipboard.writeText(String(text || '')));
+ipcMain.handle('app:autostart', (_e, on) => {
+  if (!app.isPackaged) return { available: false, on: false };
+  if (typeof on === 'boolean') app.setLoginItemSettings({ openAtLogin: on, args: [HIDDEN] });
+  return { available: true, on: app.getLoginItemSettings({ args: [HIDDEN] }).openAtLogin };
+});
+
+ipcMain.handle('win:show', () => windows.show());
+ipcMain.handle('win:minimize', () => windows.minimize());
+ipcMain.handle('win:close', () => (tray ? windows.hide() : windows.minimize()));
+ipcMain.handle('win:max', () => windows.toggleMax());
+ipcMain.handle('win:state', () => windows.view());
+ipcMain.handle('win:pin', (_e, on) => windows.pin(on));
+
+let shortcut = '';
+ipcMain.handle('shortcut:set', (_e, accelerator) => {
+  const next = String(accelerator || '');
+  if (next && next === shortcut) return true;
+  let ok = false;
+  try { ok = globalShortcut.register(next, () => notify('shortcut')); } catch {}
+  if (!ok) return false;
+  if (shortcut) globalShortcut.unregister(shortcut);
+  shortcut = next;
+  return true;
 });
 
 ipcMain.handle('proc:exec', (_e, command, options) => new Promise((resolve) => {
   const timeout = Math.min(Math.max(Number(options && options.timeout) || 15000, 1000), 120000);
-  exec(String(command), { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-    resolve({
-      stdout: String(stdout || ''),
-      stderr: String(stderr || ''),
-      code: err ? (typeof err.code === 'number' ? err.code : 1) : 0,
-      signal: (err && err.signal) || null,
-      truncated: false
-    });
+  exec(String(command), { timeout, windowsHide: true, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    resolve({ stdout: String(stdout || ''), stderr: String(stderr || ''), code: error ? (typeof error.code === 'number' ? error.code : 1) : 0 });
   });
 }));
 
-ipcMain.handle('fs:write', async (_e, file, data, encoding) => {
+ipcMain.handle('temp:dir', () => os.tmpdir());
+ipcMain.handle('temp:write', async (_e, file, data) => {
   const full = tempFile(file);
   if (!full) throw new Error('EPERM: fora da pasta temporária');
-  await fs.writeFile(full, Buffer.from(String(data || ''), encoding === 'base64' ? 'base64' : 'utf8'));
+  await fs.writeFile(full, Buffer.from(data));
 });
-ipcMain.handle('fs:rm', async (_e, file) => {
+ipcMain.handle('temp:remove', async (_e, file) => {
   const full = tempFile(file);
   if (full) await fs.rm(full, { force: true });
 });
@@ -133,7 +105,7 @@ ipcMain.handle('fs:rm', async (_e, file) => {
 ipcMain.handle('ai:status', () => ai.status(app.getPath('userData')));
 ipcMain.handle('ai:recheck', () => ai.recheck(app.getPath('userData')));
 ipcMain.handle('ai:pick', async () => {
-  const res = await dialog.showOpenDialog(win, {
+  const res = await dialog.showOpenDialog(windows.get(), {
     title: 'Escolha o claude ou o codex',
     properties: ['openFile'],
     filters: [{ name: 'Claude Code ou Codex', extensions: process.platform === 'win32' ? ['exe', 'cmd'] : ['*'] }]
@@ -144,7 +116,15 @@ ipcMain.handle('ai:pick', async () => {
 ipcMain.handle('ai:ask', (_e, turns) => ai.ask(turns, app.getPath('userData')));
 ipcMain.handle('ai:cancel', () => ai.cancel());
 
-ipcMain.handle('net:http', (_e, method, url, body, files) => net.send(method, url, body, files));
+ipcMain.handle('discord:send', (_e, method, url, body, files) => net.send(method, url, body, files));
+
+ipcMain.handle('bot:health', () => bot.health());
+ipcMain.handle('bot:linked', () => bot.linked());
+ipcMain.handle('bot:pair', () => bot.pair());
+ipcMain.handle('bot:claim', () => bot.claim());
+ipcMain.handle('bot:cancel', () => bot.cancel());
+ipcMain.handle('bot:unlink', () => bot.unlink());
+ipcMain.handle('bot:call', (_e, method, route, body, files, template) => bot.call(method, route, body, files, template));
 
 let updater = null;
 let updateState = { state: 'idle' };
@@ -164,7 +144,10 @@ function initUpdater() {
   updater.on('download-progress', (p) => setUpdate({ state: 'downloading', version: updateState.version, percent: Math.round(p.percent || 0) }));
   updater.on('update-downloaded', (info) => setUpdate({ state: 'ready', version: info.version }));
   updater.on('error', () => { if (updateState.state === 'downloading') setUpdate({ state: 'error', version: updateState.version }); });
-  const check = () => { if (updateState.state !== 'downloading' && updateState.state !== 'ready') updater.checkForUpdates().catch(() => {}); };
+  const check = () => {
+    if (updateState.state === 'downloading' || updateState.state === 'ready') return;
+    updater.checkForUpdates().catch(() => {});
+  };
   setTimeout(check, 4000);
   setInterval(check, UPDATE_EVERY);
 }
@@ -177,14 +160,14 @@ ipcMain.handle('update:check', async () => {
   return updateState;
 });
 ipcMain.handle('update:download', async () => {
-  if (!updater || updateState.state !== 'available') return updateState;
-  setUpdate({ state: 'downloading', version: updateState.version, percent: 0 });
-  updater.downloadUpdate().catch(() => setUpdate({ state: 'error', version: updateState.version }));
+  if (!updater || !['available', 'error'].includes(updateState.state)) return updateState;
+  const { version } = updateState;
+  setUpdate({ state: 'downloading', version, percent: 0 });
+  updater.downloadUpdate().catch(() => setUpdate({ state: 'error', version }));
   return updateState;
 });
 ipcMain.handle('update:install', () => {
   if (!updater || updateState.state !== 'ready') return updateState;
-  quitting = true;
   setImmediate(() => updater.quitAndInstall(true, true));
   return updateState;
 });
@@ -192,11 +175,17 @@ ipcMain.handle('update:install', () => {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', showWindow);
+  app.on('second-instance', windows.show);
   app.whenReady().then(() => {
     if (process.platform === 'win32') app.setAppUserModelId('app.compositor.desktop');
-    createWindow();
     createTray();
+    windows.create({
+      icon: APP_ICON,
+      preload: path.join(__dirname, 'preload.js'),
+      page: path.join(__dirname, '..', 'renderer', 'index.html'),
+      hidden: process.argv.includes(HIDDEN) && !!tray,
+      onState: (state) => notify('window', state)
+    });
     initUpdater();
   });
   app.on('window-all-closed', () => app.quit());

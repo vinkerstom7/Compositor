@@ -1,0 +1,569 @@
+import { $, ago, app, copy, dayFull, daysUntil, dueLabel, esc, isId, plain, plural, store } from './base.js';
+import { bot, botState } from './bot.js';
+import { openDraft } from './compose.js';
+import { MAX_ITEMS, allDemands, callQa, changeDemand, changeItems, closeVisit, demandsChanged, findDemand, forgetDemand, historyOf, importOld, isLocal, isMine, isNew, loadDemands, localCount, markSeen, moveToBot, oldTopics, progress, removeDemand, restore, retrySync, setStatus, toggleItem, topicOf } from './demandstore.js';
+import { icon } from './icons.js';
+import { currentView, go, register } from './nav.js';
+import { COLOR } from './preview.js';
+import { allPeople, nameOf, roleId, team } from './team.js';
+import { AREA_LABEL, STATUSES, STATUS_LABEL } from './templates.js';
+import { linesOf } from './text.js';
+import { confirmBox, empty, fail, grow, menu, patch, put, segment, spark, toast } from './ui.js';
+
+const POLL = 15000;
+const FIELDS = ['tarefa', 'addon', 'oque', 'area', 'prazo', 'pronto', 'arquivos', 'responsaveis'];
+
+let tab = store.get('demtab', 'abertas');
+let search = '';
+let openId = '';
+let edit = null;
+let base = null;
+let timer = 0;
+let renaming = 0;
+
+const order = { 'em revisão': 1, fazendo: 0, 'a fazer': 2, pronta: 3 };
+const byUrgency = (a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || order[a.status] - order[b.status] || b.mudou - a.mudou;
+
+function lists() {
+  const all = allDemands();
+  const open = all.filter((d) => d.status !== 'pronta').sort(byUrgency);
+  return { abertas: open, minhas: open.filter(isMine), prontas: all.filter((d) => d.status === 'pronta').sort((a, b) => b.mudou - a.mudou) };
+}
+
+export function badge() {
+  const { minhas, abertas } = lists();
+  const mine = minhas.length || abertas.length;
+  const late = (minhas.length ? minhas : abertas).some((d) => d.prazo && daysUntil(d.prazo) < 0);
+  return { count: mine, late };
+}
+
+const owners = (d) => d.responsaveis.map(nameOf).join(', ');
+const nameFor = (d) => d.tarefa || d.titulo || 'Sem título';
+
+function ring(d) {
+  const { done, total } = progress(d);
+  if (d.status === 'pronta') return `<span class="ring full" style="--c:${COLOR.pronta}">${icon('check', 12)}</span>`;
+  const share = total ? Math.max(4, Math.round((done / total) * 100)) : d.status === 'a fazer' ? 0 : 100;
+  return `<span class="ring" style="--c:${COLOR[d.status]};--p:${share}" title="${STATUS_LABEL[d.status]}"></span>`;
+}
+
+function rowFor(d) {
+  const { done, total } = progress(d);
+  const due = d.status === 'pronta' ? '' : dueLabel(d.prazo);
+  const late = due && daysUntil(d.prazo) < 0;
+  const soon = due && daysUntil(d.prazo) <= 1;
+  const about = [d.addon, owners(d)].filter(Boolean).join(', ');
+  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small>${esc(about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 13)}</small>` : ''}</span></button>`;
+}
+
+function drawList() {
+  const all = lists();
+  const late = all.abertas.filter((d) => d.prazo && daysUntil(d.prazo) < 0).length;
+  $('dsub').textContent = all.abertas.length
+    ? [plural(all.abertas.length, 'aberta', 'abertas'), all.minhas.length ? `${all.minhas.length} com você` : '', late ? plural(late, 'atrasada', 'atrasadas') : ''].filter(Boolean).join(', ')
+    : 'Tarefas com responsável, prazo e checklist.';
+  put($('dseg'), segment('demandas', [
+    { id: 'abertas', label: 'Abertas', count: all.abertas.length },
+    { id: 'minhas', label: 'Minhas', count: all.minhas.length },
+    { id: 'prontas', label: 'Prontas', count: all.prontas.length }
+  ], tab));
+  const text = plain(search);
+  const shown = all[tab].filter((d) => !text || plain([nameFor(d), d.addon, owners(d), d.oque, ...d.itens.map((i) => i.texto)].join(' ')).includes(text));
+  patch($('drows'), shown.map((d) => ({ key: d.id, html: rowFor(d) })));
+  $('drows').hidden = !shown.length;
+  const none = $('dnone');
+  none.hidden = !!shown.length;
+  if (!shown.length) {
+    const total = allDemands().length;
+    none.innerHTML = search
+      ? '<p class="none">Nada com esse texto.</p>'
+      : tab === 'minhas' && total
+        ? `<p class="none">${bot.person || store.get('who', '') ? 'Nenhuma demanda aberta com você.' : 'Coloca seu nome em Ajustes pra eu saber quais são suas.'}</p>`
+        : tab === 'prontas'
+          ? '<p class="none">As demandas prontas ficam aqui.</p>'
+          : empty({ title: 'Nada aberto', text: 'Cria uma demanda e ela aparece aqui, com checklist pra marcar.', action: { id: 'new', label: 'Nova demanda' } });
+  }
+  drawNote();
+}
+
+function drawNote() {
+  const old = oldTopics().length;
+  const box = $('dnote');
+  const notes = [];
+  if (old) notes.push(`<p>${plural(old, 'demanda antiga saiu', 'demandas antigas saíram')} pelo app e ainda não ${old === 1 ? 'está' : 'estão'} aqui.</p><button type="button" class="btn small" data-act="import">Trazer pra lista</button>`);
+  if (bot.linked && localCount()) notes.push(`<p>${plural(localCount(), 'demanda só existe', 'demandas só existem')} neste PC.</p><button type="button" class="btn small" data-act="move">Passar pro bot</button>`);
+  else if (!bot.linked) notes.push('<p>A lista é só deste PC. Com o bot ela fica igual pra equipe e os checks viram botão no Discord.</p><button type="button" class="btn small" data-act="bot">Conectar ao bot</button>');
+  else if (!bot.online) notes.push('<p>O bot está fora do ar. Mostrando a última lista que chegou.</p>');
+  put(box, notes.map((n) => `<div class="note">${n}</div>`).join(''));
+}
+
+const pick = (d) => Object.fromEntries(FIELDS.map((k) => [k, k === 'prazo' ? d.prazo || '' : k === 'responsaveis' ? [...d.responsaveis] : d[k] || '']));
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const dirtyKeys = () => (edit ? FIELDS.filter((k) => !same(edit[k], base[k])) : []);
+
+function begin(d) {
+  base = pick(d);
+  edit = pick(d);
+}
+
+function showField(key) {
+  if (key === 'responsaveis') return drawOwners();
+  const input = $('ddetail').querySelector(`[data-f="${key}"]`);
+  if (!input || input.value === edit[key]) return;
+  input.value = edit[key];
+  if (input.tagName === 'TEXTAREA') grow(input);
+}
+
+function follow(d, saved = []) {
+  const next = pick(d);
+  for (const key of FIELDS) {
+    const mine = !same(edit[key], base[key]) && !saved.includes(key);
+    base[key] = next[key];
+    if (mine) continue;
+    edit[key] = next[key];
+    showField(key);
+  }
+}
+
+const itemRow = (i) =>
+  `<li data-item="${i.id}" class="${i.feito ? 'done' : ''}"${renaming === i.id ? '' : ' draggable="true"'}>${
+    renaming === i.id
+      ? `<span class="tick"></span><input class="rename" value="${esc(i.texto)}" maxlength="120" aria-label="Texto do item">`
+      : `<button type="button" class="tick" role="checkbox" aria-checked="${i.feito}" aria-label="${esc(i.texto)}">${icon('check', 13)}</button><span class="what"><span>${esc(i.texto)}</span></span>${i.feito ? `<small>${esc([i.por, i.em ? ago(i.em) : ''].filter(Boolean).join(', '))}</small>` : ''}<span class="itemtools"><button type="button" data-do="rename" aria-label="Mudar o texto" title="Mudar o texto">${icon('write', 14)}</button><button type="button" data-do="drop" aria-label="Tirar item" title="Tirar">${icon('close', 14)}</button><i title="Arrastar">${icon('grip', 14)}</i></span>`
+  }</li>`;
+
+function drawItems(d) {
+  const { done, total } = progress(d);
+  patch($('ditems'), d.itens.map((i) => ({ key: i.id, html: itemRow(i) })));
+  $('dcount').textContent = total ? `${done} de ${total}` : '';
+  $('dbar').style.width = total ? `${(done / total) * 100}%` : '0%';
+  $('dbar').parentElement.hidden = !total;
+  $('dadd').hidden = total >= MAX_ITEMS;
+  $('ditems').querySelector('.rename')?.focus();
+}
+
+function drawStatus(d) {
+  put($('dstatus'), STATUSES.map((s) => `<button type="button" role="radio" aria-checked="${s === d.status}" data-status="${s}" style="--c:${COLOR[s]}"><i></i>${STATUS_LABEL[s]}</button>`).join(''));
+  $('dwarn').hidden = !d.atrasada;
+  if (d.atrasada) $('dwarn').innerHTML = `${icon('warn', 15)}<span>Mudou aqui, mas não no Discord. ${esc(d.atrasada)}</span>${d.sumiu ? '<button type="button" class="link" data-act="forget">Tirar da lista</button>' : '<button type="button" class="link" data-act="retry">Tentar de novo</button>'}`;
+}
+
+const aboutOf = (d) => [d.addon, d.data ? `passada em ${dayFull(d.data)}` : '', d.autor?.nome ? `por ${d.autor.nome}` : ''].filter(Boolean).join(', ');
+
+function drawSave() {
+  $('dsave').hidden = !dirtyKeys().length;
+}
+
+function drawOwners() {
+  const known = allPeople();
+  const extra = edit.responsaveis.filter((k) => !known.some((p) => p.key === k)).map((key) => ({ key, name: nameOf(key) }));
+  put($('downers'), [...known, ...extra].map((p) => `<button type="button" class="chip" aria-pressed="${edit.responsaveis.includes(p.key)}" data-person="${esc(p.key)}">${esc(p.name)}</button>`).join('') || '<button type="button" class="link" data-act="team">Colocar os nomes da equipe</button>');
+}
+
+function drawDetail() {
+  const box = $('ddetail');
+  const d = findDemand(openId);
+  $('view-demandas').classList.toggle('open', !!d);
+  if (!d) {
+    edit = null;
+    box.innerHTML = allDemands().length ? '<div class="empty quiet"><p>Escolhe uma demanda na lista.</p></div>' : '';
+    return;
+  }
+  begin(d);
+  renaming = 0;
+  box.innerHTML = `
+    <header class="dtop">
+      <button type="button" class="round back" data-act="back" aria-label="Voltar pra lista">${icon('back')}</button>
+      <textarea class="bigtitle" data-f="tarefa" rows="1" maxlength="90" aria-label="Tarefa">${esc(edit.tarefa)}</textarea>
+      <button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 17)}</button>
+      <button type="button" class="round" data-act="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 17)}</button>
+    </header>
+    <p class="about" id="dabout">${esc(aboutOf(d))}</p>
+    <div class="status" id="dstatus" role="radiogroup" aria-label="Status"></div>
+    <div class="alert" id="dwarn" hidden></div>
+    <section class="checks">
+      <header><h3>Checklist</h3><span id="dcount"></span></header>
+      <div class="progress"><i id="dbar"></i></div>
+      <ul id="ditems"></ul>
+      <label class="add" id="dadd">${icon('plus', 15)}<input type="text" placeholder="Adicionar item" maxlength="2000" aria-label="Adicionar item"></label>
+    </section>
+    <section class="more">
+      <div class="field wide"><label for="d_oque">O que fazer</label><textarea id="d_oque" data-f="oque" rows="3">${esc(edit.oque)}</textarea></div>
+      <div class="field wide"><label>Quem vai fazer</label><div class="chips" id="downers"></div></div>
+      <div class="field"><label for="d_prazo">Prazo</label><input id="d_prazo" data-f="prazo" type="date" value="${esc(edit.prazo)}"></div>
+      <div class="field"><label for="d_area">Área</label><select id="d_area" data-f="area">${['', ...Object.keys(AREA_LABEL)].map((a) => `<option value="${a}"${a === edit.area ? ' selected' : ''}>${AREA_LABEL[a] || 'Sem área'}</option>`).join('')}</select></div>
+      <div class="field"><label for="d_addon">Addon</label><input id="d_addon" data-f="addon" list="addons" value="${esc(edit.addon)}"></div>
+      <div class="field"><label for="d_arq">Arquivos</label><input id="d_arq" data-f="arquivos" value="${esc(edit.arquivos)}" placeholder="Link do GitHub ou Drive"></div>
+      <div class="field wide"><label for="d_pronto">Pronto quando</label><input id="d_pronto" data-f="pronto" value="${esc(edit.pronto)}"></div>
+    </section>
+    <details class="past" id="dpast"><summary>Histórico</summary><div id="dlog"></div></details>
+    <div class="savebar" id="dsave" hidden><span>Mudanças ainda não salvas</span><button type="button" class="btn" data-act="discard">Descartar</button><button type="button" class="btn main" data-act="save">Salvar</button></div>`;
+  drawStatus(d);
+  drawItems(d);
+  drawOwners();
+  drawSave();
+  box.querySelectorAll('textarea').forEach((x) => grow(x));
+  box.scrollTop = 0;
+}
+
+function refreshDetail() {
+  const d = findDemand(openId);
+  if (!d || !edit) return drawDetail();
+  if (!renaming) drawItems(d);
+  drawStatus(d);
+  follow(d);
+  $('dabout').textContent = aboutOf(d);
+  drawSave();
+}
+
+function show(id) {
+  openId = id;
+  const d = findDemand(id);
+  if (d) markSeen(d);
+  drawList();
+  drawDetail();
+}
+
+async function leaveEdits() {
+  const d = findDemand(openId);
+  if (!d || !dirtyKeys().length) return true;
+  const answer = await confirmBox({ title: 'Salvar as mudanças?', text: `Você mudou "${nameFor(d)}" e ainda não salvou.`, options: [{ value: 'save', label: 'Salvar' }, { value: 'drop', label: 'Descartar' }] });
+  if (answer === 'drop') {
+    begin(d);
+    return true;
+  }
+  return answer === 'save' && saveEdits();
+}
+
+async function saveEdits() {
+  const d = findDemand(openId);
+  const keys = dirtyKeys();
+  if (!keys.length) return true;
+  const patch = Object.fromEntries(keys.map((k) => [k, k === 'prazo' ? edit.prazo || null : typeof edit[k] === 'string' ? edit[k].trim() : edit[k]]));
+  if (patch.tarefa === '') {
+    fail('A demanda precisa de um nome.');
+    return false;
+  }
+  const nameless = !isLocal(d) && (patch.responsaveis ?? []).filter((k) => !isId(k));
+  const before = structuredClone(edit);
+  const button = $('dsave').querySelector('.main');
+  button.disabled = true;
+  button.textContent = 'Salvando...';
+  const res = await changeDemand(d.id, patch);
+  button.disabled = false;
+  button.textContent = 'Salvar';
+  if (!res.ok) {
+    fail(res.error, { ms: res.clash ? 14000 : 9000 });
+    return false;
+  }
+  if (openId === d.id) {
+    follow(res.demand, keys.filter((k) => same(edit[k], before[k])));
+    drawSave();
+  }
+  if (res.warning) fail(`Salvei aqui, mas não no Discord. ${res.warning}`);
+  else toast(nameless?.length ? `Salva. Falta o ID do Discord de ${nameless.map(nameOf).join(' e ')} em Ajustes pra entrar como responsável.` : 'Salva no app e no Discord.', { ms: nameless?.length ? 8000 : 3000 });
+  return true;
+}
+
+async function report(job) {
+  const res = await job;
+  if (!res.ok) fail(res.error);
+  else if (res.warning) fail(`Mudou aqui, mas não no Discord. ${res.warning}`);
+  return res;
+}
+
+async function tick(li) {
+  const d = findDemand(openId);
+  const item = d?.itens.find((i) => i.id === Number(li.dataset.item));
+  if (!item) return;
+  const on = !item.feito;
+  li.classList.toggle('done', on);
+  li.classList.add('just');
+  const res = await report(toggleItem(d.id, item.id, on));
+  if (!res.ok || !res.finished) return;
+  spark($('dcount'));
+  const role = roleId('QA');
+  toast('Tudo marcado. Foi pra revisão.', { ms: 9000, actions: isLocal(res.demand) ? [{ label: 'Chamar o QA', run: async () => { const r = await callQa(res.demand, role); r.ok ? toast('QA chamado no tópico.') : fail(r.error); } }] : [] });
+}
+
+async function changeStatus(status) {
+  const res = await report(setStatus(openId, status));
+  if (res.ok && status === 'pronta') spark($('dstatus').querySelector('[aria-checked=true]'));
+}
+
+async function reshape(change) {
+  const id = openId;
+  const d = findDemand(id);
+  let temporary = -1;
+  drawItems({ ...d, itens: change(d.itens).map((i) => (i.id ? i : { feito: false, ...i, id: temporary-- })) });
+  const res = await report(changeItems(id, change));
+  if (openId === id && !renaming && findDemand(id)) drawItems(findDemand(id));
+  return res;
+}
+
+async function addItems(text) {
+  const lines = linesOf(text).map((x) => x.slice(0, 120));
+  if (!lines.length) return true;
+  let out = 0;
+  const res = await reshape((items) => {
+    const room = Math.max(0, MAX_ITEMS - items.length);
+    out = Math.max(0, lines.length - room);
+    return [...items, ...lines.slice(0, room).map((texto) => ({ texto }))];
+  });
+  if (res.ok && out) fail(`Cabem ${MAX_ITEMS} itens por demanda. ${plural(out, 'ficou', 'ficaram')} de fora.`);
+  return res.ok;
+}
+
+async function addTyped(input, value) {
+  input.value = '';
+  if (!(await addItems(value)) && !input.value) input.value = value;
+}
+
+function finishRename(input, keep) {
+  const id = renaming;
+  renaming = 0;
+  const texto = input.value.trim().slice(0, 120);
+  if (keep && texto) reshape((items) => items.map((i) => (i.id === id ? { ...i, texto } : i)));
+  else drawItems(findDemand(openId));
+}
+
+async function dropItem(id) {
+  const from = openId;
+  const { itens } = findDemand(from);
+  const at = itens.findIndex((i) => i.id === id);
+  const { id: _, ...item } = itens[at];
+  const res = await reshape((items) => items.filter((i) => i.id !== id));
+  if (res.ok) toast('Item tirado.', { actions: [{ label: 'Desfazer', run: () => report(changeItems(from, (items) => items.toSpliced(at, 0, item))) }] });
+}
+
+const moveItem = (id, to) =>
+  reshape((items) => {
+    const item = items.find((i) => i.id === id);
+    return item ? items.filter((i) => i !== item).toSpliced(to, 0, item) : items;
+  });
+
+async function remove() {
+  const d = findDemand(openId);
+  const local = isLocal(d);
+  const answer = await confirmBox({
+    title: 'Apagar essa demanda?',
+    text: local ? 'A mensagem sai do Discord e da lista. O tópico continua lá, vazio: webhook não apaga tópico.' : 'O tópico inteiro sai do Discord, com a conversa dentro. Não dá pra desfazer.',
+    options: [{ value: 'yes', label: 'Apagar' }],
+    danger: true
+  });
+  if (!answer) return;
+  const res = await removeDemand(d.id);
+  if (!res.ok) return fail(res.error);
+  show('');
+  toast('Demanda apagada.', res.leftover && res.link ? { ms: 9000, actions: [{ label: 'Abrir o tópico', run: () => app.openDiscord(res.link) }] } : {});
+}
+
+function moreMenu(anchor) {
+  const d = findDemand(openId);
+  menu(anchor, [
+    { label: 'Escrever no tópico', icon: 'reply', run: () => openDraft('livre', { texto: '', _canal: d.canal || 'demandas', topico: topicOf(d) }) },
+    { label: 'Duplicar', icon: 'again', run: () => openDraft('dem', { addon: d.addon, tarefa: d.tarefa, area: d.area, oque: d.oque, pronto: d.pronto, arq: d.arquivos, responsaveis: [...d.responsaveis], itens: d.itens.map((i) => i.texto).join('\n') }) },
+    { label: 'Copiar o link', icon: 'link', run: async () => toast((await copy(d.link)) ? 'Link copiado.' : 'Não deu pra copiar.', { ms: 2500 }) },
+    {},
+    { label: 'Apagar', icon: 'trash', danger: true, run: remove }
+  ]);
+}
+
+async function drawHistory() {
+  const d = findDemand(openId);
+  $('dlog').innerHTML = '<p class="none">Carregando...</p>';
+  const log = await historyOf(d);
+  $('dlog').innerHTML =
+    log.map((h, i) => `<div class="logrow"><span><b>${esc(h.por)}</b> ${esc(h.oque)}</span><small>${ago(h.em)}</small>${h.antes ? `<button type="button" class="link" data-back="${i}">Voltar</button>` : ''}</div>`).join('') || '<p class="none">Nada mudou ainda.</p>';
+  $('dlog').onclick = async (e) => {
+    const back = e.target.closest('[data-back]');
+    if (!back) return;
+    const res = await report(restore(d.id, log[back.dataset.back].antes));
+    if (!res.ok) return;
+    drawDetail();
+    toast('Voltou pra versão de antes.');
+  };
+}
+
+async function runImport(button) {
+  button.disabled = true;
+  const { found, missed } = await importOld((i, n) => { button.textContent = `Trazendo ${i} de ${n}...`; });
+  if (!found && missed) fail('Não consegui ler as antigas agora. Tenta de novo daqui a pouco.');
+  else toast(found ? `${plural(found, 'demanda veio', 'demandas vieram')} pra lista.${missed ? ` ${missed} não ${missed === 1 ? 'abriu' : 'abriram'}: tenta de novo depois.` : ''}` : 'Nenhuma delas existe mais no Discord.', { ms: 7000 });
+  drawList();
+}
+
+async function runMove(button) {
+  const answer = await confirmBox({ title: 'Passar pro bot?', text: `O bot posta a versão com check no tópico de cada uma (${localCount()}), e a mensagem antiga avisa onde ela está.`, options: [{ value: 'yes', label: 'Passar pro bot' }] });
+  if (!answer) return;
+  button.disabled = true;
+  const { moved, left, error } = await moveToBot((i, n) => { button.textContent = `Passando ${i} de ${n}...`; });
+  if (error) fail(`${moved ? `${moved} já ${moved === 1 ? 'foi' : 'foram'}. ` : ''}Faltam ${left}: ${error}`);
+  else toast(`${plural(moved, 'demanda passou', 'demandas passaram')} pro bot.`);
+  drawList();
+  drawDetail();
+}
+
+const actions = {
+  new: () => go('escrever', { template: 'dem' }),
+  bot: () => go('ajustes', { section: 'bot' }),
+  team: () => go('ajustes', { section: 'equipe' }),
+  import: runImport,
+  move: runMove,
+  back: async () => { if (await leaveEdits()) show(''); },
+  open: () => app.openDiscord(findDemand(openId).link),
+  more: moreMenu,
+  save: saveEdits,
+  discard: () => drawDetail(),
+  retry: () => report(retrySync(findDemand(openId))),
+  forget: () => { forgetDemand(openId); show(''); }
+};
+
+function schedule() {
+  clearInterval(timer);
+  timer = setInterval(() => { if (!document.hidden) loadDemands(); }, POLL);
+}
+
+export function startDemands() {
+  const view = $('view-demandas');
+  view.addEventListener('click', async (e) => {
+    const act = e.target.closest('[data-act]');
+    if (act) return actions[act.dataset.act]?.(act);
+    const row = e.target.closest('.row');
+    if (row) {
+      if (row.dataset.id !== openId && (await leaveEdits())) show(row.dataset.id);
+      return;
+    }
+    const seg = e.target.closest('[data-seg]');
+    if (seg) {
+      tab = seg.dataset.id;
+      store.set('demtab', tab);
+      return drawList();
+    }
+    const status = e.target.closest('[data-status]');
+    if (status) return changeStatus(status.dataset.status);
+    const person = e.target.closest('[data-person]');
+    if (person) {
+      const key = person.dataset.person;
+      edit.responsaveis = edit.responsaveis.includes(key) ? edit.responsaveis.filter((k) => k !== key) : [...edit.responsaveis, key].slice(0, 5);
+      drawOwners();
+      return drawSave();
+    }
+    const li = e.target.closest('#ditems li');
+    if (!li || renaming) return;
+    const tool = e.target.closest('[data-do]')?.dataset.do;
+    if (tool === 'rename') {
+      renaming = Number(li.dataset.item);
+      return drawItems(findDemand(openId));
+    }
+    if (tool === 'drop') return dropItem(Number(li.dataset.item));
+    if (e.target.closest('.tick,.what')) tick(li);
+  });
+  view.addEventListener('input', (e) => {
+    if (e.target.id === 'dfind') {
+      search = e.target.value;
+      return drawList();
+    }
+    const key = e.target.dataset.f;
+    if (!key || !edit) return;
+    edit[key] = key === 'tarefa' ? e.target.value.replace(/\n/g, ' ') : e.target.value;
+    if (e.target.tagName === 'TEXTAREA') grow(e.target);
+    drawSave();
+  });
+  view.addEventListener('keydown', (e) => {
+    if (e.target.matches('.bigtitle') && e.key === 'Enter') {
+      e.preventDefault();
+      return saveEdits();
+    }
+    if (e.target.matches('#dadd input') && e.key === 'Enter') {
+      e.preventDefault();
+      return addTyped(e.target, e.target.value);
+    }
+    if (e.target.matches('.rename')) {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        finishRename(e.target, e.key === 'Enter');
+      }
+      return;
+    }
+    if (e.target.matches('.row') && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      const next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling;
+      next?.focus();
+    }
+    const li = e.target.closest?.('#ditems li');
+    if (li && e.altKey && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
+      e.preventDefault();
+      const all = [...li.parentElement.children];
+      const from = all.indexOf(li);
+      const to = from + (e.key === 'ArrowDown' ? 1 : -1);
+      if (to >= 0 && to < all.length) moveItem(Number(li.dataset.item), to);
+    }
+  });
+  view.addEventListener('paste', (e) => {
+    if (!e.target.matches('#dadd input')) return;
+    const text = e.clipboardData.getData('text');
+    if (!/\n/.test(text.trim())) return;
+    e.preventDefault();
+    addItems(text);
+  });
+  view.addEventListener('focusout', (e) => { if (e.target.matches('.rename') && renaming) finishRename(e.target, true); });
+  view.addEventListener('toggle', (e) => { if (e.target.id === 'dpast' && e.target.open) drawHistory(); }, true);
+  let dragging = null;
+  view.addEventListener('dragstart', (e) => {
+    const li = e.target.closest?.('#ditems li');
+    if (!li) return;
+    dragging = li;
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', '');
+    requestAnimationFrame(() => li.classList.add('dragging'));
+  });
+  view.addEventListener('dragover', (e) => {
+    const over = e.target.closest?.('#ditems li');
+    if (!dragging || !over || over === dragging) return;
+    e.preventDefault();
+    const { top, height } = over.getBoundingClientRect();
+    over.parentElement.insertBefore(dragging, e.clientY > top + height / 2 ? over.nextSibling : over);
+  });
+  view.addEventListener('dragend', () => {
+    if (!dragging) return;
+    const id = Number(dragging.dataset.item);
+    const to = [...dragging.parentElement.children].indexOf(dragging);
+    dragging.classList.remove('dragging');
+    dragging = null;
+    const from = findDemand(openId).itens.findIndex((i) => i.id === id);
+    if (from !== to) moveItem(id, to);
+  });
+  demandsChanged.on(() => {
+    if (currentView() !== 'demandas') return;
+    drawList();
+    refreshDetail();
+  });
+  team.on(() => { if (currentView() === 'demandas') { drawList(); if (edit) drawOwners(); } });
+  botState.on(() => { if (currentView() === 'demandas') drawList(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && currentView() === 'demandas') loadDemands(); });
+  $('dnew').insertAdjacentHTML('afterbegin', icon('plus', 16));
+  register('demandas', {
+    enter: ({ id }) => {
+      schedule();
+      loadDemands({ force: true });
+      if ((!id || id === openId) && hasUnsaved()) return drawList();
+      if (id) {
+        const d = findDemand(id);
+        tab = d?.status === 'pronta' ? 'prontas' : 'abertas';
+        openId = id;
+      } else if (!findDemand(openId)) openId = matchMedia('(min-width: 860px)').matches ? (lists()[tab][0]?.id ?? '') : '';
+      show(openId);
+    },
+    leave: () => {
+      clearInterval(timer);
+      closeVisit();
+    }
+  });
+}
+
+export const hasUnsaved = () => {
+  const d = findDemand(openId);
+  return !!d && dirtyKeys().length > 0;
+};

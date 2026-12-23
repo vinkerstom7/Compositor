@@ -1,6 +1,6 @@
 # Gambiarra
 
-Monta os posts da equipe no padrão de cada canal do Discord e envia direto ou cola pra você.
+Monta os posts da equipe no padrão de cada canal do Discord, envia direto e deixa editar depois.
 
 ## Instalar
 
@@ -8,19 +8,30 @@ Monta os posts da equipe no padrão de cada canal do Discord e envia direto ou c
 2. Baixe o `Gambiarra-Setup-x.y.z.exe` da versão mais nova e abra.
 3. O Windows pode avisar que o app é desconhecido: clique em **Mais informações** e depois em **Executar assim mesmo**.
 
-Depois de instalado, `Ctrl + Shift + Espaço` abre o Gambiarra por cima de qualquer janela.
+Depois de instalado, `Ctrl + Shift + Espaço` abre o Gambiarra por cima de qualquer janela. Dá pra trocar o atalho em **Ajustes > Janela e atalho**.
 
 ## Atualizar
 
 O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com o botão **Atualizar**. Não precisa desinstalar nem baixar de novo.
 
+## Telas
+
+- **Escrever:** escolhe o modelo, preenche os campos e confere a prévia. Em cima dela dá pra trocar o canal, o tópico e o título.
+- **Demandas:** tarefas com responsável, prazo e checklist. Marca check, muda o status, edita e apaga, e a mensagem do Discord muda junto.
+- **Enviadas:** tudo que saiu pelo app, pra editar, apagar ou usar de novo. Os rascunhos também ficam aqui.
+- **Ajustes:** bot, equipe, canais, cor, janela, escrita e chat de IA.
+
 ## Envio direto
 
-Em **Mais opções > Envio direto**, cole o link do webhook de cada canal, ou cole o código de configuração que alguém da equipe copiou. Os links ficam salvos só no seu computador.
+Em **Ajustes > Canais**, cole o link do webhook de cada canal, ou cole o código de configuração que alguém da equipe copiou. Os links ficam salvos só no seu computador. Canal sem webhook funciona copiando e colando.
+
+## Bot do Discord
+
+Em **Ajustes > Bot do Discord**, clique em **Conectar ao bot** e digite `/conectar` com o código no servidor da equipe. Com o bot, a lista de demandas é a mesma pra todo mundo e os checks viram botão no Discord.
 
 ## Chat de IA
 
-Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo: você escreve o que fez e ele preenche os campos. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em Mais opções > Chat de IA.
+Se o PC tiver o Claude Code ou o Codex instalado e logado, aparece um campo no topo do app: você conta o que fez e ele preenche os campos. Também marca check nas demandas. Usa a conta de quem está no PC. Sem nenhum dos dois, o campo não aparece e o resto funciona igual. O estado aparece em **Ajustes > Chat de IA**.
 
 ## Lançar uma versão nova
 

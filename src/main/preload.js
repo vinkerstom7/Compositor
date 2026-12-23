@@ -1,72 +1,61 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const call = (channel, ...args) => ipcRenderer.invoke(channel, ...args);
-const PERMISSIONS = { notifications: 'granted', shortcuts: 'granted', overlay: 'granted', 'menu-bar': 'granted', 'full-access': 'granted' };
-
-const shortcuts = new Map();
-ipcRenderer.on('shortcut', (_e, accelerator) => {
-  const fn = shortcuts.get(accelerator);
-  if (fn) fn();
-});
-
-const updateListeners = new Set();
-ipcRenderer.on('update', (_e, state) => updateListeners.forEach((fn) => fn(state)));
-
-const desktop = {
-  permissions: {
-    state: async (name) => (name ? PERMISSIONS[name] || 'unavailable' : { ...PERMISSIONS }),
-    request: async () => ({ ...PERMISSIONS }),
-    manage: async () => {}
-  },
-  window: {
-    hide: () => call('win:hide'),
-    show: () => call('win:show'),
-    place: (placement) => call('win:place', placement),
-    setOptions: async (options) => ({ applied: 'now', reloading: false, options })
-  },
-  app: { dock: { setIcon: async () => ({ written: false }) } },
-  os: {
-    platform: () => call('os:platform'),
-    tmpdir: () => call('os:tmpdir')
-  },
-  fs: {
-    writeFile: (file, data, encoding) => call('fs:write', file, data, encoding),
-    rm: (file) => call('fs:rm', file)
-  },
-  childProcess: {
-    exec: (command, options) => call('proc:exec', command, options)
-  },
-  globalShortcut: {
-    register: async (accelerator, callback) => {
-      const ok = await call('shortcut:register', accelerator);
-      if (ok) shortcuts.set(accelerator, callback);
-      return ok;
-    }
-  },
-  native: {
-    version: () => call('app:version'),
-    win: {
-      minimize: () => call('win:minimize'),
-      close: () => call('win:close'),
-      toggleMax: () => call('win:max'),
-      isMax: () => call('win:ismax')
-    },
-    http: (method, url, body, files) => call('net:http', method, url, body, files),
-    ai: {
-      status: () => call('ai:status'),
-      recheck: () => call('ai:recheck'),
-      pick: () => call('ai:pick'),
-      ask: (turns) => call('ai:ask', turns),
-      cancel: () => call('ai:cancel')
-    },
-    update: {
-      state: () => call('update:state'),
-      check: () => call('update:check'),
-      download: () => call('update:download'),
-      install: () => call('update:install'),
-      on: (fn) => { updateListeners.add(fn); }
-    }
-  }
+const listen = (channel) => {
+  const listeners = new Set();
+  ipcRenderer.on(channel, (_e, payload) => listeners.forEach((fn) => fn(payload)));
+  return (fn) => { listeners.add(fn); };
 };
 
-contextBridge.exposeInMainWorld('claude', { use: async (name) => (name === 'desktop' ? desktop : null) });
+contextBridge.exposeInMainWorld('desktop', {
+  platform: process.platform,
+  version: () => call('app:version'),
+  copy: (text) => call('app:copy', text),
+  openDiscord: (link) => call('app:discord', link),
+  autostart: (on) => call('app:autostart', on),
+  exec: (command, options) => call('proc:exec', command, options),
+  window: {
+    show: () => call('win:show'),
+    minimize: () => call('win:minimize'),
+    close: () => call('win:close'),
+    toggleMax: () => call('win:max'),
+    state: () => call('win:state'),
+    pin: (on) => call('win:pin', on),
+    onState: listen('window')
+  },
+  shortcut: {
+    set: (accelerator) => call('shortcut:set', accelerator),
+    on: listen('shortcut')
+  },
+  temp: {
+    dir: () => call('temp:dir'),
+    write: (file, data) => call('temp:write', file, data),
+    remove: (file) => call('temp:remove', file)
+  },
+  discord: {
+    send: (method, url, body, files) => call('discord:send', method, url, body, files)
+  },
+  bot: {
+    health: () => call('bot:health'),
+    linked: () => call('bot:linked'),
+    pair: () => call('bot:pair'),
+    claim: () => call('bot:claim'),
+    cancel: () => call('bot:cancel'),
+    unlink: () => call('bot:unlink'),
+    call: (method, route, body, files, template) => call('bot:call', method, route, body, files, template)
+  },
+  ai: {
+    status: () => call('ai:status'),
+    recheck: () => call('ai:recheck'),
+    pick: () => call('ai:pick'),
+    ask: (turns) => call('ai:ask', turns),
+    cancel: () => call('ai:cancel')
+  },
+  update: {
+    state: () => call('update:state'),
+    check: () => call('update:check'),
+    download: () => call('update:download'),
+    install: () => call('update:install'),
+    on: listen('update')
+  }
+});
