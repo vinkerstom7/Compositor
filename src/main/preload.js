@@ -23,6 +23,13 @@ contextBridge.exposeInMainWorld('desktop', {
     pin: (on) => call('win:pin', on),
     onState: listen('window')
   },
+  onPulse: listen('pulse'),
+  notice: {
+    show: (note) => call('notice:show', note),
+    mark: (count, picture) => call('notice:mark', count, picture),
+    system: () => call('notice:system'),
+    onOpen: listen('notice')
+  },
   shortcut: {
     set: (accelerator) => call('shortcut:set', accelerator),
     on: listen('shortcut')

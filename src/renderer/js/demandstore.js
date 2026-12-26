@@ -1,4 +1,4 @@
-import { emitter, isId, newId, now, store, toDay, today } from './base.js';
+import { dayOf, emitter, isId, newId, now, store, toDay, today } from './base.js';
 import { ask, bot, botState, why } from './bot.js';
 import { channelLink, coreName, deleteMessage, destination, editMessage, findTopic, forgetThread, hooks, isForum, knownTopics, placeOf, publish, readMessage, sameName, saveSent, sent } from './discord.js';
 import { keyOf, nameOf, signature } from './team.js';
@@ -48,6 +48,16 @@ export function knownAddons() {
     if (clean && !names.has(clean.toLowerCase())) names.set(clean.toLowerCase(), clean);
   }
   return [...names.values()].slice(0, 40);
+}
+
+export function doneOn(day) {
+  const out = [];
+  for (const d of allDemands()) {
+    const done = d.itens.filter((i) => i.feito && i.em && dayOf(new Date(i.em * 1000)) === day).sort((a, b) => a.em - b.em);
+    const known = (i) => (isId(i.quem) && nameOf(i.quem) !== 'pessoa' ? nameOf(i.quem) : i.por || '');
+    for (const [who, items] of Map.groupBy(done, known)) if (who) out.push({ demand: d, who, items: items.map((i) => i.texto), at: items[0].em });
+  }
+  return out.sort((a, b) => a.at - b.at);
 }
 
 export function isMine(d) {

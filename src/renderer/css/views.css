@@ -176,6 +176,7 @@ textarea.dtitle::placeholder{color:var(--ink)}
 .rowtext{flex:1;display:grid;gap:1px}
 .rowtext b{font-size:14px;font-weight:600;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rowtext small{font-size:13px;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rowtext .said-by{color:var(--acc)}
 .rowend{flex:none;display:grid;justify-items:end;gap:1px;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums}
 .rowend small{font-size:12.5px}
 .rowend em{font-style:normal;color:var(--mute)}

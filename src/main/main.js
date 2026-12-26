@@ -1,4 +1,4 @@
-const { app, ipcMain, globalShortcut, Tray, Menu, shell, nativeImage, dialog, clipboard } = require('electron');
+const { app, ipcMain, globalShortcut, powerMonitor, Notification, Tray, Menu, shell, nativeImage, dialog, clipboard } = require('electron');
 const path = require('path');
 const os = require('os');
 const fs = require('fs/promises');
@@ -6,12 +6,15 @@ const { exec } = require('child_process');
 const net = require('./net');
 const ai = require('./ai');
 const bot = require('./bot');
+const notices = require('./notices');
 const windows = require('./window');
 
 const TRAY_ICON = path.join(__dirname, 'tray.png');
 const APP_ICON = path.join(__dirname, 'icon.png');
 const UPDATE_EVERY = 4 * 60 * 60 * 1000;
+const PULSE = 15000;
 const HIDDEN = '--oculto';
+const TOASTS = '{45282D2B-05F3-4024-B06C-B352B928E3B1}';
 const CHANNEL = /^https:\/\/discord\.com\/channels\/(\d{5,25})\/(\d{5,25})(?:\/(\d{5,25}))?$/;
 
 app.setPath('userData', path.join(app.getPath('appData'), 'Compositor'));
@@ -71,6 +74,19 @@ ipcMain.handle('win:close', () => (tray ? windows.hide() : windows.minimize()));
 ipcMain.handle('win:max', () => windows.toggleMax());
 ipcMain.handle('win:state', () => windows.view());
 ipcMain.handle('win:pin', (_e, on) => windows.pin(on));
+
+ipcMain.handle('notice:show', (_e, note) => notices.show(note, APP_ICON, (id) => {
+  windows.show();
+  notify('notice', id);
+}));
+ipcMain.handle('notice:mark', (_e, count, picture) => notices.mark({ win: windows.get(), tray, trayPath: TRAY_ICON, count: Number(count) || 0, picture }));
+ipcMain.handle('notice:system', () => { if (process.platform === 'win32') shell.openExternal('ms-settings:notifications'); });
+
+function startPulse() {
+  const beat = () => notify('pulse');
+  setInterval(beat, PULSE);
+  for (const event of ['resume', 'unlock-screen']) powerMonitor.on(event, beat);
+}
 
 let shortcut = '';
 ipcMain.handle('shortcut:set', (_e, accelerator) => {
@@ -177,15 +193,21 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', windows.show);
   app.whenReady().then(() => {
-    if (process.platform === 'win32') app.setAppUserModelId('app.compositor.desktop');
+    if (process.platform === 'win32') {
+      app.setAppUserModelId('app.compositor.desktop');
+      app.setToastActivatorCLSID(TOASTS);
+      Notification.handleActivation(() => windows.show());
+    }
     createTray();
-    windows.create({
+    const win = windows.create({
       icon: APP_ICON,
       preload: path.join(__dirname, 'preload.js'),
       page: path.join(__dirname, '..', 'renderer', 'index.html'),
       hidden: process.argv.includes(HIDDEN) && !!tray,
       onState: (state) => notify('window', state)
     });
+    win.on('show', notices.markAgain);
+    startPulse();
     initUpdater();
   });
   app.on('window-all-closed', () => app.quit());

@@ -1,5 +1,6 @@
 import { $, app, store } from './base.js';
 import { attach, startAi } from './ai.js';
+import { startBell } from './bell.js';
 import { botState, connect } from './bot.js';
 import { mascot } from './brand.js';
 import { detect, flushDrafts, isEditingText, selectTemplate, startCompose, stopEditing, submit } from './compose.js';
@@ -146,6 +147,7 @@ async function start() {
   startDemands();
   startSent();
   startSettings({ version, autostart });
+  startBell();
   setPin(state.pin);
   for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => go(button.dataset.view));
   $('logo').addEventListener('click', () => go('ajustes', { section: 'sobre' }));

@@ -19,7 +19,7 @@ O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com 
 - **Escrever:** escolhe o modelo, preenche os campos e confere a prévia. Em cima dela dá pra trocar o canal, o tópico e o título.
 - **Demandas:** tarefas com responsável, prazo e checklist. Marca check, muda o status, edita e apaga, e a mensagem do Discord muda junto. Um tópico aceita vários checklists, cada um com nome, prazo e pessoa. Acima de 25 itens, o app abre a parte 2 no mesmo tópico.
 - **Enviadas:** tudo que saiu pelo app, pra editar, apagar ou usar de novo. Os rascunhos também ficam aqui.
-- **Ajustes:** bot, equipe, canais, cor, janela, escrita e chat de IA.
+- **Ajustes:** bot, equipe, canais, notificações, cor, janela, escrita e chat de IA.
 
 ## Envio direto
 
@@ -28,6 +28,14 @@ Em **Ajustes > Canais**, cole o link do webhook de cada canal, ou cole o código
 ## Bot do Discord
 
 Em **Ajustes > Bot do Discord**, clique em **Conectar ao bot** e digite `/conectar` com o código no servidor da equipe. Com o bot, a lista de demandas é a mesma pra todo mundo e os checks viram botão no Discord.
+
+## Notificações
+
+O sininho no topo mostra quem criou, marcou ou mudou cada demanda, pelo app ou pelo Discord. Clicar abre a demanda com o item aceso. Precisa do bot conectado.
+
+O Windows também avisa, mesmo com o app escondido na bandeja. Checks seguidos da mesma pessoa viram um aviso só, e o que foi desfeito não avisa. Em **Ajustes > Notificações** dá pra escolher tudo, só o que é seu ou nada, ligar o som e escolher um canal do Discord pro bot escrever a mesma coisa.
+
+Na **Daily**, um botão puxa o que cada pessoa marcou no dia.
 
 ## Chat de IA
 

@@ -1,5 +1,6 @@
 import { $, app, copy, esc, isId, isWindows, plural, prettyShortcut, store } from './base.js';
-import { bot, botState, cancelPair, claim, connect, health, leave, pair, why } from './bot.js';
+import { LEVELS, choice, choose, testNotice } from './bell.js';
+import { ask, bot, botState, cancelPair, claim, connect, health, leave, pair, why } from './bot.js';
 import { ai, showStatus } from './ai.js';
 import { detect, redraw } from './compose.js';
 import { TEAM_CHANNELS, addHook, dropHook, hooks, mergeHooks, mergeThreads, threadList } from './discord.js';
@@ -9,7 +10,7 @@ import { currentView, register } from './nav.js';
 import { MAX_PEOPLE, allRoles, getIds, getRoles, getServer, idOf, mergeTeam, people, savePeople, sign, signature, validName } from './team.js';
 import { isFixing, setFixing } from './text.js';
 import { THEMES, currentTheme, setTheme } from './theme.js';
-import { fail, toast } from './ui.js';
+import { fail, segment, toast } from './ui.js';
 
 const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const decode = (text) => new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
@@ -20,6 +21,7 @@ let pairing = null;
 let auto = { available: false, on: false };
 let pinned = true;
 let version = '';
+let mural = null;
 
 const toggle = (id, label, on, hint = '') => `<label class="switch"><span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span><input type="checkbox" role="switch" data-toggle="${id}"${on ? ' checked' : ''}><i></i></label>`;
 
@@ -67,6 +69,34 @@ const channelsView = () => `
   <p class="quiet">Um código leva os canais, os cargos e os nomes pro app de outra pessoa. Quem tem o código consegue postar nesses canais, então manda só pra equipe.</p>
   <div class="inline"><button type="button" class="btn" data-act="export">Copiar código</button><input id="incode" type="password" autocomplete="off" spellcheck="false" placeholder="Recebeu um código? Cola aqui" aria-label="Código de configuração recebido"></div>`;
 
+const LEVEL_HINT = {
+  tudo: 'Quando alguém cria uma demanda, marca um item ou muda o status, chega um aviso, mesmo com o app escondido.',
+  meu: 'Só das demandas que você criou ou em que é responsável.',
+  nada: 'Nenhum aviso. O sininho continua contando.'
+};
+
+function muralView() {
+  if (!bot.linked) return '<p class="quiet">O bot também pode escrever num canal quem criou e quem marcou cada demanda.</p><button type="button" class="btn" data-act="tobot">Conectar ao bot</button>';
+  const groups = Map.groupBy((getServer()?.canais ?? []).filter((c) => !c.forum), (c) => c.grupo);
+  const known = [...groups.values()].flat().some((c) => c.id === mural?.canal);
+  const option = (id, name) => `<option value="${esc(id)}"${id === (mural?.canal ?? '') ? ' selected' : ''}>${esc(name)}</option>`;
+  const channels = [...groups].map(([name, list]) => (name ? `<optgroup label="${esc(name)}">` : '') + list.map((c) => option(c.id, `#${c.nome}`)).join('') + (name ? '</optgroup>' : '')).join('');
+  return `<p class="quiet">O bot também pode escrever num canal quem criou, marcou ou mudou cada demanda, sem tocar pra ninguém. Vale pra equipe toda, e ele manda um oi no canal quando você escolhe.</p>
+    <div class="field"><label for="mural">Escrever em</label><select id="mural"${mural ? '' : ' disabled'}>${option('', mural ? 'Nenhum canal' : 'Carregando...')}${mural?.canal && !known ? option(mural.canal, `#${mural.nome}`) : ''}${channels}</select>${mural?.por && mural.canal ? `<small>${esc(mural.por)} escolheu esse canal.</small>` : ''}</div>
+    ${mural?.erro ? `<p class="problem">O bot parou de escrever lá. ${esc(mural.erro)}</p><button type="button" class="btn" data-act="remural">Tentar de novo</button>` : ''}`;
+}
+
+const noticesView = () => {
+  const { nivel, som } = choice();
+  return `
+  <div class="field"><label id="levels">Avisar no Windows</label><div class="pills" role="radiogroup" aria-labelledby="levels">${segment('avisos', LEVELS, nivel)}</div><small>${LEVEL_HINT[nivel]}</small></div>
+  ${nivel === 'nada' ? '' : toggle('som', 'Tocar som', som)}
+  ${nivel !== 'nada' && auto.available ? toggle('autostart', 'Abrir junto com o Windows', auto.on, 'O aviso só chega com o app aberto, nem que seja escondido na bandeja.') : ''}
+  <div class="inline"><button type="button" class="btn" data-act="testnotice">Testar o aviso</button>${isWindows ? '<button type="button" class="link" data-act="system">Configurações do Windows</button>' : ''}</div>
+  <h3>Canal no Discord</h3>
+  ${muralView()}`;
+};
+
 const lookView = () => {
   const now = currentTheme();
   return `<div class="themes" role="radiogroup" aria-label="Cor do app">${THEMES.map((t) => `<button type="button" role="radio" aria-checked="${now.id === t.id}" data-theme="${t.id}" style="--c:${t.color}"><i></i>${t.label}</button>`).join('')}<label class="own" aria-checked="${now.id === 'cor'}" style="--c:${esc(now.color || '#7aa2ff')}"><i></i>Outra cor<input type="color" id="owncolor" value="${esc(now.color || '#7aa2ff')}"></label></div>`;
@@ -96,6 +126,7 @@ const SECTIONS = [
   { id: 'bot', label: 'Bot do Discord', icon: 'bot', view: botView, state: () => (bot.linked ? (bot.online ? 'Conectado' : 'Fora do ar') : 'Não conectado') },
   { id: 'equipe', label: 'Você e a equipe', icon: 'people', view: teamView, state: () => signature() || 'Sem nome' },
   { id: 'canais', label: 'Canais', icon: 'hash', view: channelsView, state: () => (connected() ? plural(connected(), 'webhook', 'webhooks') : 'Nenhum webhook') },
+  { id: 'avisos', label: 'Notificações', icon: 'bell', view: noticesView, state: () => ({ tudo: 'Avisa tudo', meu: 'Só o que é meu', nada: 'Sem aviso' })[choice().nivel] },
   { id: 'cor', label: 'Cor', icon: 'look', view: lookView, state: () => THEMES.find((t) => t.id === currentTheme().id)?.label ?? 'Sua cor' },
   { id: 'janela', label: 'Janela e atalho', icon: 'window', view: windowView, state: () => prettyShortcut(store.get('atalho', 'Control+Shift+Space')) },
   { id: 'escrita', label: 'Escrita', icon: 'text', view: writingView, state: () => (isFixing() ? 'Correção ligada' : 'Correção desligada') },
@@ -116,6 +147,23 @@ function draw() {
 }
 
 const visible = (id) => currentView() === 'ajustes' && section === id;
+
+async function loadMural() {
+  if (!bot.linked) return;
+  const res = await ask('GET', 'mural');
+  if (!res.ok) return;
+  mural = res.data;
+  if (visible('avisos')) draw();
+}
+
+async function changeMural(canal) {
+  $('mural').disabled = true;
+  const res = await ask('POST', 'mural', { canal });
+  if (res.ok) mural = res.data;
+  if (visible('avisos')) draw();
+  if (!res.ok) return fail(why(res));
+  toast(canal ? `O bot vai escrever em #${getServer()?.canais.find((c) => c.id === canal)?.nome ?? mural.nome}.` : 'O bot não escreve mais em canal nenhum.');
+}
 
 async function startPair() {
   pairing = {};
@@ -275,6 +323,10 @@ const actions = {
     else if (res.rejected || !found) fail('Esse arquivo não serve. Escolhe o claude.exe do Claude Code ou o codex.exe.');
     else toast(`Conectado pelo ${ai.name}.`);
   },
+  tobot: () => { section = 'bot'; draw(); },
+  system: () => app.notice.system(),
+  remural: () => changeMural(mural.canal),
+  testnotice: async () => ((await testNotice().catch(() => false)) ? toast('Mandei um aviso. Se não apareceu, o Windows está segurando: confere em Configurações do Windows.', { ms: 9000 }) : fail('Este computador não deixa o app mostrar aviso.')),
   update: lookForUpdate,
   news: showNews,
   guide: showGuide
@@ -284,7 +336,8 @@ const toggles = {
   pin: async (on) => setPin((await app.window.pin(on)).pin),
   autostart: async (on) => { auto = await app.autostart(on); draw(); },
   fix: (on) => { setFixing(on); redraw(); drawMenu(); },
-  combo: (on) => store.set('combo', on)
+  combo: (on) => store.set('combo', on),
+  som: (on) => choose({ som: on })
 };
 
 export function setPin(on) {
@@ -308,8 +361,15 @@ export function startSettings(info) {
       section = pick.dataset.section;
       store.set('ajuste', section);
       if (section === 'equipe') rows = readRows();
+      if (section === 'avisos') loadMural();
       draw();
       return view.classList.add('open');
+    }
+    const level = e.target.closest('[data-seg=avisos]');
+    if (level) {
+      choose({ nivel: level.dataset.id });
+      draw();
+      return $('setting').querySelector('[data-seg=avisos][aria-checked=true]').focus();
     }
     const theme = e.target.closest('[data-theme]');
     if (theme) {
@@ -326,6 +386,7 @@ export function startSettings(info) {
     const x = e.target;
     if (x.dataset.toggle) return toggles[x.dataset.toggle](x.checked);
     if (x.id === 'owncolor') return draw();
+    if (x.id === 'mural') return changeMural(x.value || null);
     if (x.dataset.col) return saveRows();
     if (x.dataset.hook) return tryHook(x);
     if (x.id === 'incode' && x.value) {
@@ -360,6 +421,7 @@ export function startSettings(info) {
       if (want) section = want;
       rows = readRows();
       if (section === 'equipe' && want && !rows.length) rows.push({ name: '', id: '' });
+      if (section === 'avisos') loadMural();
       draw();
       view.classList.toggle('open', !!want);
     }

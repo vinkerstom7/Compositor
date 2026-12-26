@@ -1,7 +1,7 @@
-import { $, app, copy, debounce, emitter, esc, plain, plural, store } from './base.js';
+import { $, app, copy, dayShort, debounce, emitter, esc, plain, plural, store, today } from './base.js';
 import { bot, botState } from './bot.js';
 import { applyEdit, demandName, quoted } from './demandai.js';
-import { MAX_ITEMS, channelOf, createDemand, demandsChanged, inThread, knownAddons, openDemandsOf, topicOf } from './demandstore.js';
+import { MAX_ITEMS, channelOf, createDemand, demandsChanged, doneOn, inThread, knownAddons, openDemandsOf, topicOf } from './demandstore.js';
 import { channelGroups, deleteMessage, destination, findTopic, isForum, knownTopics, loadTopics, publish, sameName, saveSent, sent } from './discord.js';
 import { addFiles, fileList, files, filesChanged, payload, removeFiles, takeFiles } from './files.js';
 import { icon } from './icons.js';
@@ -237,9 +237,58 @@ function choose(anchor, list, run) {
   menu(anchor, list.slice(0, 9).map((d) => ({ label: demandName(d), icon: 'tasks', run: () => run(d) })));
 }
 
+function dayDone(c) {
+  if (c.t.id !== 'daily' || raw !== null) return null;
+  const done = doneOn(c.v.data);
+  const addons = [...new Set(done.map((x) => x.demand.addon).filter(Boolean))];
+  const change = {};
+  const absent = new Set();
+  let count = 0;
+  for (const { demand, who, items } of done) {
+    const name = people.find((p) => plain(p) === plain(who));
+    if (!name) {
+      absent.add(who);
+      continue;
+    }
+    const key = `it_${name}`;
+    const head = `${addons.length > 1 && demand.addon ? `${demand.addon}, ` : ''}${demandName(demand)}: `;
+    const lines = String(change[key] ?? c.v[key] ?? '').split('\n').filter((x) => x.trim());
+    const at = lines.findIndex((x) => x.startsWith(head));
+    const had = at < 0 ? '' : lines[at].slice(head.length);
+    const more = items.filter((x) => !had.includes(x));
+    if (!more.length || (had && !had.split(', ').every((x) => items.join(', ').includes(x)))) continue;
+    lines[at < 0 ? lines.length : at] = head + items.join(', ');
+    change[key] = lines.join('\n');
+    count += more.length;
+  }
+  if (!count) return null;
+  if (!String(c.v.assunto || '').trim() && addons.length && addons.length < 3) change.assunto = addons.join(' e ');
+  return { change, count, absent: [...absent] };
+}
+
+function pullDay() {
+  const day = dayDone(read());
+  if (!day) return;
+  const before = structuredClone(values());
+  Object.assign(values(), day.change);
+  flushDrafts();
+  redraw();
+  const undo = () => {
+    drafts.daily = before;
+    flushDrafts();
+    if (current === 'daily') redraw();
+  };
+  toast(`${plural(day.count, 'item entrou', 'itens entraram')} na daily.${day.absent.length ? ` Ficou de fora: ${listed(day.absent)}. Coloca na lista da equipe, em Ajustes.` : ''}`, { ms: 9000, actions: [{ label: 'Desfazer', run: undo }] });
+}
+
 function drawOffer(c) {
   const list = offered(c);
-  $('offer').hidden = !list.length;
+  const day = dayDone(c);
+  $('offer').hidden = !list.length && !day;
+  if (day) {
+    const when = c.v.data === today() ? 'hoje' : `em ${dayShort(c.v.data)}`;
+    return put($('offer'), `<p><b>${plural(day.count, 'item', 'itens')}</b> ${day.count === 1 ? `marcado ${when} ainda não está` : `marcados ${when} ainda não estão`} aqui.</p><div><button type="button" class="btn small" data-offer="pull">Puxar pra daily</button></div>`);
+  }
   if (!list.length) return;
   const [d] = list;
   const one = list.length === 1;
@@ -784,6 +833,7 @@ export function startCompose() {
   $('offer').addEventListener('click', (e) => {
     const button = e.target.closest('[data-offer]');
     if (!button) return;
+    if (button.dataset.offer === 'pull') return pullDay();
     const c = read();
     const list = offered(c);
     if (button.dataset.offer === 'join') choose(button, list, joinOpen);
@@ -810,7 +860,7 @@ export function startCompose() {
   botState.on(drawPreview);
   demandsChanged.on(() => {
     $('addons').innerHTML = knownAddons().map((n) => `<option value="${esc(n)}">`).join('');
-    if (current === 'dem') drawPreview();
+    if (current === 'dem' || current === 'daily') drawPreview();
   });
   let width = 0;
   new ResizeObserver(([entry]) => {

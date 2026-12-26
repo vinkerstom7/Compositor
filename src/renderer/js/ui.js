@@ -54,6 +54,7 @@ export function toast(text, { kind = '', actions = [], ms = 5000 } = {}) {
   if (ms) toastTimer = setTimeout(hideToast, ms);
 }
 
+export const toastOn = () => $('toast').classList.contains('on');
 export const fail = (text, extra) => toast(text, { kind: 'bad', ms: 9000, ...extra });
 
 export function confirmBox({ title, text, options, danger }) {

@@ -1,3 +1,4 @@
+import { byMe, isUnread, latestOf, readDemand, shortStory } from './activity.js';
 import { $, ago, app, copy, dayFull, daysUntil, dueLabel, esc, isId, plain, plural, store, today } from './base.js';
 import { bot, botState } from './bot.js';
 import { openDraft } from './compose.js';
@@ -11,7 +12,6 @@ import { AREA_LABEL, STATUSES, STATUS_LABEL } from './templates.js';
 import { linesOf } from './text.js';
 import { confirmBox, empty, fail, grow, menu, patch, put, segment, spark, toast } from './ui.js';
 
-const POLL = 15000;
 const FIELDS = ['tarefa', 'addon', 'oque', 'area', 'prazo', 'pronto', 'arquivos', 'responsaveis'];
 
 let tab = store.get('demtab', 'abertas');
@@ -19,7 +19,6 @@ let search = '';
 let openId = '';
 let edit = null;
 let base = null;
-let timer = 0;
 let renaming = 0;
 const started = new Map();
 
@@ -55,7 +54,9 @@ function rowFor(d) {
   const late = due && daysUntil(d.prazo) < 0;
   const soon = due && daysUntil(d.prazo) <= 1;
   const about = [d.addon, owners(d)].filter(Boolean).join(', ');
-  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small>${esc(about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 13)}</small>` : ''}</span></button>`;
+  const story = isNew(d) && latestOf(d.id);
+  const said = story && !byMe(story) ? shortStory(story) : '';
+  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small${said ? ' class="said-by"' : ''}>${esc(said || about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 13)}</small>` : ''}</span></button>`;
 }
 
 function drawList() {
@@ -301,15 +302,27 @@ function refreshDetail() {
 function show(id) {
   openId = id;
   const d = findDemand(id);
-  if (d) markSeen(d);
+  if (d) {
+    markSeen(d);
+    readDemand(id);
+  }
   drawList();
   drawDetail();
 }
 
-function flash(ids = []) {
+function flash(ids = [], { scroll = true } = {}) {
   const rows = [...($('ditems')?.children ?? [])].filter((li) => ids.includes(Number(li.dataset.item)));
   rows.forEach((li) => li.classList.add('lit'));
-  rows[0]?.scrollIntoView({ block: 'nearest' });
+  if (scroll) rows[0]?.scrollIntoView({ block: 'nearest' });
+}
+
+function watchLive() {
+  const d = findDemand(openId);
+  if (!d || !document.hasFocus()) return;
+  const story = latestOf(d.id);
+  if (story && isUnread(story)) flash([...story.marcados, ...story.desmarcados].map((i) => i.id), { scroll: false });
+  markSeen(d);
+  readDemand(d.id);
 }
 
 async function leaveEdits() {
@@ -529,11 +542,6 @@ const actions = {
   forget: () => { forgetDemand(openId); show(''); }
 };
 
-function schedule() {
-  clearInterval(timer);
-  timer = setInterval(() => { if (!document.hidden) loadDemands(); }, POLL);
-}
-
 export function startDemands() {
   const view = $('view-demandas');
   view.addEventListener('click', async (e) => {
@@ -681,16 +689,21 @@ export function startDemands() {
   });
   demandsChanged.on(() => {
     if (currentView() !== 'demandas') return;
-    drawList();
     refreshDetail();
+    watchLive();
+    drawList();
   });
   team.on(() => { if (currentView() === 'demandas') { drawList(); if (edit) drawOwners(); } });
   botState.on(() => { if (currentView() === 'demandas') drawList(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && currentView() === 'demandas') loadDemands(); });
+  addEventListener('focus', () => {
+    if (currentView() !== 'demandas') return;
+    watchLive();
+    drawList();
+  });
   $('dnew').insertAdjacentHTML('afterbegin', icon('plus', 16));
   register('demandas', {
     enter: async ({ id, fresh }) => {
-      schedule();
       loadDemands({ force: true });
       if (hasUnsaved() && (!id || id === openId || !(await leaveEdits()))) {
         drawList();
@@ -704,10 +717,7 @@ export function startDemands() {
       show(openId);
       flash(fresh);
     },
-    leave: () => {
-      clearInterval(timer);
-      closeVisit();
-    }
+    leave: closeVisit
   });
 }
 
