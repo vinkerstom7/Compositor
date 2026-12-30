@@ -303,6 +303,7 @@ function goBeside(d) {
   Object.assign(values(), { _canal: channel === template().channel ? '' : channel, topico: inThread(d) ? topicOf(d) : '', _novo: false });
   save();
   drawPreview();
+  nameTopic();
 }
 
 const joinText = (old, more, sep) => (!more || plain(old).includes(plain(more)) ? null : [old, more].filter(Boolean).join(sep));
@@ -493,6 +494,12 @@ export function openDraft(tpl, draft, text = null) {
   raw = text;
   drawPreview();
   go('escrever');
+  nameTopic();
+}
+
+function nameTopic() {
+  const { topic, channel } = read();
+  if (topic && !topic.name) loadTopics(channel).then(drawPreview);
 }
 
 function keepQuietly(tpl) {

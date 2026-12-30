@@ -4,7 +4,9 @@ import { bot, botState } from './bot.js';
 import { openDraft } from './compose.js';
 import { quoted } from './demandai.js';
 import { MAX_ITEMS, allDemands, callQa, changeDemand, changeItems, channelOf, closeVisit, continueDemand, createDemand, demandsChanged, findDemand, forgetDemand, historyOf, importOld, inThread, isLocal, isMine, isNew, loadDemands, localCount, markSeen, moveToBot, oldTopics, opensTopic, progress, removeDemand, restore, retrySync, setStatus, siblingsOf, toggleItem, topicOf } from './demandstore.js';
+import { onFileClick, onFileMenu, rowOf, thumbs } from './filerows.js';
 import { icon } from './icons.js';
+import { filesAt, isOn, libraryChanged } from './librarystore.js';
 import { currentView, go, register } from './nav.js';
 import { COLOR } from './preview.js';
 import { allPeople, areaRole, nameOf, roleId, team } from './team.js';
@@ -20,6 +22,7 @@ let openId = '';
 let edit = null;
 let base = null;
 let renaming = 0;
+let paintThumbs = null;
 const started = new Map();
 
 const order = { 'em revisão': 1, fazendo: 0, 'a fazer': 2, pronta: 3 };
@@ -165,6 +168,24 @@ function drawKin(d) {
   patch($('dkin'), list.map((x) => ({ key: x.id, html: kinRow(x) })));
 }
 
+const filesOf = (d) => (isOn() && inThread(d) ? filesAt(topicOf(d)) : []);
+
+function drawFiles(d) {
+  const box = $('dfiles');
+  box.hidden = !isOn() || !inThread(d);
+  if (box.hidden) return;
+  const list = filesOf(d);
+  const waiting = list.filter((e) => e.waiting).length;
+  $('dfcount').textContent = list.length ? [plural(list.length, 'item', 'itens'), waiting ? `${waiting} pra colocar no addon` : ''].filter(Boolean).join(', ') : '';
+  patch($('dfrows'), list.map((e) => ({ key: e.id, html: rowOf(e, { spot: false }) })));
+  paintThumbs(list);
+}
+
+function sendFile(d) {
+  openDraft('livre', { texto: '', _canal: channelOf(d), topico: topicOf(d) });
+  $('attach').click();
+}
+
 const newPeople = (chosen) => allPeople().map((p) => `<button type="button" class="chip" aria-pressed="${chosen.includes(p.key)}" data-newperson="${esc(p.key)}">${esc(p.name)}</button>`).join('');
 const areaOptions = (area) => ['', ...Object.keys(AREA_LABEL)].map((a) => `<option value="${a}"${a === area ? ' selected' : ''}>${AREA_LABEL[a] || 'Sem área'}</option>`).join('');
 
@@ -267,6 +288,11 @@ function drawDetail() {
       <div class="kin" id="dkin"></div>
       <div id="dbeside"></div>
     </section>
+    <section class="delivered" id="dfiles">
+      <header><h3>Arquivos do tópico</h3><span id="dfcount"></span></header>
+      <div id="dfrows"></div>
+      <button type="button" class="beside" data-act="sendfile">${icon('clip', 15)}Mandar arquivo neste tópico</button>
+    </section>
     <section class="more">
       <div class="field wide"><label for="d_oque">O que fazer</label><textarea id="d_oque" data-f="oque" rows="3">${esc(edit.oque)}</textarea></div>
       <div class="field wide"><label>Quem vai fazer</label><div class="chips" id="downers"></div></div>
@@ -282,6 +308,7 @@ function drawDetail() {
   drawItems(d);
   drawKin(d);
   drawBeside(d);
+  drawFiles(d);
   drawOwners();
   drawSave();
   box.querySelectorAll('textarea').forEach((x) => grow(x));
@@ -294,6 +321,7 @@ function refreshDetail() {
   if (!renaming) drawItems(d);
   drawStatus(d);
   drawKin(d);
+  drawFiles(d);
   follow(d);
   $('dabout').textContent = aboutOf(d);
   drawSave();
@@ -536,6 +564,7 @@ const actions = {
   more: moreMenu,
   save: saveEdits,
   discard: () => drawDetail(),
+  sendfile: () => sendFile(findDemand(openId)),
   newlist: openBeside,
   nolist: () => { started.delete(openId); drawBeside(findDemand(openId)); },
   retry: () => report(retrySync(findDemand(openId))),
@@ -544,9 +573,15 @@ const actions = {
 
 export function startDemands() {
   const view = $('view-demandas');
+  const findFile = (id) => filesOf(findDemand(openId)).find((e) => e.id === id);
+  const redrawFiles = () => { if (currentView() === 'demandas' && edit && findDemand(openId)) drawFiles(findDemand(openId)); };
+  paintThumbs = thumbs($('ddetail'));
+  libraryChanged.on(redrawFiles);
+  view.addEventListener('contextmenu', (e) => onFileMenu(e, findFile));
   view.addEventListener('click', async (e) => {
     const act = e.target.closest('[data-act]');
     if (act) return actions[act.dataset.act]?.(act);
+    if (onFileClick(e, findFile, redrawFiles)) return;
     const row = e.target.closest('.row');
     if (row) {
       if (row.dataset.id !== openId && (await leaveEdits())) show(row.dataset.id);

@@ -6,6 +6,7 @@ const { exec } = require('child_process');
 const net = require('./net');
 const ai = require('./ai');
 const bot = require('./bot');
+const files = require('./files');
 const notices = require('./notices');
 const windows = require('./window');
 
@@ -117,6 +118,10 @@ ipcMain.handle('temp:remove', async (_e, file) => {
   const full = tempFile(file);
   if (full) await fs.rm(full, { force: true });
 });
+
+ipcMain.handle('file:thumb', (_e, link, width, height) => files.thumb(link, width, height));
+ipcMain.handle('file:save', (_e, link, name) => files.save(link, name));
+ipcMain.handle('file:reveal', (_e, file) => files.reveal(file));
 
 ipcMain.handle('ai:status', () => ai.status(app.getPath('userData')));
 ipcMain.handle('ai:recheck', () => ai.recheck(app.getPath('userData')));

@@ -10,6 +10,8 @@ import { freshenHooks } from './discord.js';
 import { addFiles, pasted } from './files.js';
 import { greet } from './guide.js';
 import { icon } from './icons.js';
+import { startLibrary } from './library.js';
+import { freshCount, libraryChanged, loadLibrary } from './librarystore.js';
 import { currentView, go, register } from './nav.js';
 import { clearTemp } from './paste.js';
 import { startSent } from './sent.js';
@@ -18,7 +20,7 @@ import { team } from './team.js';
 import { applyTheme } from './theme.js';
 import { closePop, popOpen, toast } from './ui.js';
 
-const ICONS = { 'nav-escrever': 'write', 'nav-demandas': 'tasks', 'nav-enviadas': 'sent', 'nav-ajustes': 'gear', pin: 'pin', min: 'min', close: 'close', askfile: 'clip', attach: 'clip', copy: 'copy', keep: 'keep', clear: 'trash' };
+const ICONS = { 'nav-escrever': 'write', 'nav-demandas': 'tasks', 'nav-arquivos': 'folder', 'nav-enviadas': 'sent', 'nav-ajustes': 'gear', pin: 'pin', min: 'min', close: 'close', askfile: 'clip', attach: 'clip', copy: 'copy', keep: 'keep', clear: 'trash' };
 
 function drawIcons() {
   for (const [id, name] of Object.entries(ICONS)) $(id).insertAdjacentHTML('afterbegin', icon(name, id.startsWith('nav') ? 20 : 17));
@@ -33,13 +35,17 @@ function drawMax(max) {
   $('max').setAttribute('aria-label', $('max').title);
 }
 
-function drawBadge() {
-  const { count, late } = badge();
-  const mark = $('nav-demandas').querySelector('em') ?? $('nav-demandas').appendChild(document.createElement('em'));
+function drawBadge(id, { count, late = false }) {
+  const mark = $(id).querySelector('em') ?? $(id).appendChild(document.createElement('em'));
   mark.textContent = count > 99 ? '99' : count || '';
   mark.hidden = !count;
   mark.className = late ? 'late' : '';
 }
+
+const drawBadges = () => {
+  drawBadge('nav-demandas', badge());
+  drawBadge('nav-arquivos', { count: currentView() === 'arquivos' ? 0 : freshCount() });
+};
 
 function showUpdate(update) {
   if (!update) return;
@@ -145,15 +151,15 @@ async function start() {
   register('escrever', { enter: ({ template }) => { if (template) selectTemplate(template); } });
   startCompose();
   startDemands();
+  startLibrary();
   startSent();
   startSettings({ version, autostart });
   startBell();
   setPin(state.pin);
-  for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => go(button.dataset.view));
+  for (const button of document.querySelectorAll('[data-view]')) button.addEventListener('click', () => { go(button.dataset.view); drawBadges(); });
   $('logo').addEventListener('click', () => go('ajustes', { section: 'sobre' }));
-  demandsChanged.on(drawBadge);
-  for (const source of [botState, team]) source.on(drawBadge);
-  drawBadge();
+  for (const source of [demandsChanged, libraryChanged, botState, team]) source.on(drawBadges);
+  drawBadges();
   startWindow();
   startFiles();
   startKeys();
@@ -167,6 +173,7 @@ async function start() {
   clearTemp();
   detect();
   await connect().catch(() => {});
+  loadLibrary();
   freshenHooks().catch(() => {});
 }
 

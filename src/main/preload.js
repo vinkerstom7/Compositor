@@ -39,6 +39,11 @@ contextBridge.exposeInMainWorld('desktop', {
     write: (file, data) => call('temp:write', file, data),
     remove: (file) => call('temp:remove', file)
   },
+  files: {
+    thumb: (link, width, height) => call('file:thumb', link, width, height),
+    save: (link, name) => call('file:save', link, name),
+    reveal: (file) => call('file:reveal', file)
+  },
   discord: {
     send: (method, url, body, files) => call('discord:send', method, url, body, files)
   },

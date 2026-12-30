@@ -13,7 +13,7 @@ function set(next) {
   if (JSON.stringify(bot) !== before) botState.emit(bot);
 }
 
-const cleanName = (name) => name.normalize('NFC').replace(/^[^\p{L}\p{N}]+/u, '').trim() || name;
+export const cleanName = (name) => name.normalize('NFC').replace(/^[^\p{L}\p{N}]+/u, '').trim() || name;
 
 function rememberServer(data) {
   const server = { ...data, canais: data.canais.map((c) => ({ ...c, nome: cleanName(c.nome) })) };

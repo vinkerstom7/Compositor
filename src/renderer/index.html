@@ -16,6 +16,7 @@
     <nav aria-label="Telas">
       <button type="button" id="nav-escrever" data-view="escrever"><span>Escrever</span></button>
       <button type="button" id="nav-demandas" data-view="demandas"><span>Demandas</span></button>
+      <button type="button" id="nav-arquivos" data-view="arquivos"><span>Arquivos</span></button>
       <button type="button" id="nav-enviadas" data-view="enviadas"><span>Enviadas</span></button>
       <button type="button" id="nav-ajustes" data-view="ajustes"><span>Ajustes</span></button>
     </nav>
@@ -81,6 +82,20 @@
         </div>
         <div class="detail" id="ddetail"></div>
       </div>
+    </section>
+
+    <section class="view" id="view-arquivos" aria-label="Arquivos" hidden>
+      <header class="head"><div><h1>Arquivos</h1><p id="fsub"></p></div><label class="find" id="ffindbox"><input type="text" id="ffind" placeholder="Nome, pessoa, addon, dentro do zip" aria-label="Buscar arquivo"></label></header>
+      <div class="split" id="fsplit">
+        <div class="side"><div class="rows" id="ffolders" role="listbox" aria-label="Pastas"></div><div id="fnote"></div></div>
+        <div class="detail flat">
+          <header class="fhead"><button type="button" class="round back" id="fback" data-act="back" aria-label="Voltar pras pastas"></button><h2 id="ftitle"></h2><span id="fcount"></span><span class="space"></span><button type="button" class="link" id="fall" data-act="all" hidden></button><button type="button" class="link quietlink" id="fgroup" data-act="group" aria-haspopup="menu" title="Organizar a lista"></button><button type="button" class="round" id="frefresh" data-act="refresh" title="Procurar agora" aria-label="Procurar agora"></button></header>
+          <div class="pills" id="fseg" role="radiogroup" aria-label="Tipo"></div>
+          <div class="frows" id="frows"></div>
+          <div class="nothing" id="fnone" hidden></div>
+        </div>
+      </div>
+      <div class="nothing" id="fgate" hidden></div>
     </section>
 
     <section class="view" id="view-enviadas" aria-label="Enviadas" hidden>

@@ -3,6 +3,7 @@ import { ask, bot, botState } from './bot.js';
 import { nameOf } from './team.js';
 
 export const activityChanged = emitter();
+export const filesMoved = emitter();
 
 let feed = store.get('novidades', { ate: 0, agora: 0, lista: [] });
 let read = store.get('lidas', null);
@@ -27,7 +28,8 @@ export const latestOf = (id) => stories().find((s) => s.demanda.id === id);
 async function pull() {
   const res = await ask('GET', `novidades?depois=${feed.ate}`);
   if (!res.ok) return false;
-  const { ate, agora, novidades } = res.data;
+  const { ate, agora, arquivos, novidades } = res.data;
+  if (arquivos) filesMoved.emit(arquivos);
   const moved = ate !== feed.ate;
   heard = Date.now();
   feed = { ate, agora, lista: novidades ?? feed.lista };

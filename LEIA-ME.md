@@ -18,6 +18,7 @@ O app procura versão nova sozinho. Quando tiver, aparece uma barra no topo com 
 
 - **Escrever:** escolhe o modelo, preenche os campos e confere a prévia. Em cima dela dá pra trocar o canal, o tópico e o título.
 - **Demandas:** tarefas com responsável, prazo e checklist. Marca check, muda o status, edita e apaga, e a mensagem do Discord muda junto. Um tópico aceita vários checklists, cada um com nome, prazo e pessoa. Acima de 25 itens, o app abre a parte 2 no mesmo tópico.
+- **Arquivos:** tudo que a equipe mandou no Discord, separado por addon. Clicar abre a mensagem.
 - **Enviadas:** tudo que saiu pelo app, pra editar, apagar ou usar de novo. Os rascunhos também ficam aqui.
 - **Ajustes:** bot, equipe, canais, notificações, cor, janela, escrita e chat de IA.
 
@@ -28,6 +29,19 @@ Em **Ajustes > Canais**, cole o link do webhook de cada canal, ou cole o código
 ## Bot do Discord
 
 Em **Ajustes > Bot do Discord**, clique em **Conectar ao bot** e digite `/conectar` com o código no servidor da equipe. Com o bot, a lista de demandas é a mesma pra todo mundo e os checks viram botão no Discord.
+
+## Arquivos
+
+Ninguém muda o jeito de mandar. Quando alguém manda um arquivo no servidor da equipe, ele aparece aqui em até um minuto, com link pra mensagem. O arquivo continua só no Discord.
+
+- **Addon:** vem da demanda, do nome do tópico, do nome do arquivo ou do texto da mensagem. O que não deu pra descobrir fica em **Sem addon**, e lá você escolhe o addon do tópico inteiro de uma vez.
+- **Falta colocar:** todo arquivo entra aqui até alguém marcar que já está no addon. Se chegar uma versão nova depois, ele volta com o aviso **Versão nova**.
+- **Versões:** `golem_v1`, `golem_v2` e `golem_v3` viram uma linha só, com a mais nova na frente. Nomes sem número de versão, como `ponte_1` e `ponte_2`, continuam separados.
+- **Busca:** olha nome, pessoa, addon, tópico, data, texto da mensagem e os nomes dentro de cada zip.
+- **Imagens:** aparecem em miniatura. As mandadas em conversa ficam separadas, em **Do chat**.
+- **Links:** Google Drive, MediaFire, MEGA, Dropbox e parecidos também entram.
+
+Pra isso o bot precisa ler as mensagens do servidor da equipe. Ele guarda nome, tipo, tamanho, quem mandou, quando, em que mensagem, o começo do texto que veio junto e os nomes de dentro dos zips. Liga e desliga em **Ajustes > Bot do Discord**, e vale pra equipe toda.
 
 ## Notificações
 

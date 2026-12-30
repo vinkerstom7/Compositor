@@ -6,6 +6,7 @@ import { detect, redraw } from './compose.js';
 import { TEAM_CHANNELS, addHook, dropHook, hooks, mergeHooks, mergeThreads, threadList } from './discord.js';
 import { showGuide, showNews } from './guide.js';
 import { icon } from './icons.js';
+import { libraryChanged, shelfState, turnLibrary } from './librarystore.js';
 import { currentView, register } from './nav.js';
 import { MAX_PEOPLE, allRoles, getIds, getRoles, getServer, idOf, mergeTeam, people, savePeople, sign, signature, validName } from './team.js';
 import { isFixing, setFixing } from './text.js';
@@ -32,6 +33,7 @@ const botView = () => {
   if (bot.linked)
     return `<p class="lead">${bot.online ? `Conectado${bot.person ? ` como <b>${esc(bot.person.nome)}</b>` : ''}${getServer() ? ` no servidor ${esc(getServer().nome)}` : ''}.` : 'Conectado, mas o bot não está respondendo agora. O app manda pelos webhooks até ele voltar.'}</p>
       <ul class="plainlist"><li>As demandas são as mesmas pra equipe toda.</li><li>Os checks viram botão no Discord.</li><li>O app lê os canais, os cargos e as tags do servidor.</li></ul>
+      ${toggle('library', 'Achar os arquivos do Discord', shelfState().ligado, 'O bot lê as mensagens do servidor e anota onde está cada arquivo, pra aba Arquivos. Vale pra equipe toda.')}
       <button type="button" class="btn" data-act="leave">Desconectar este PC</button>`;
   if (pairing?.code)
     return `<p class="lead">No servidor da equipe, em qualquer canal, digita <b>/conectar</b> e cola este código:</p>
@@ -337,6 +339,12 @@ const toggles = {
   autostart: async (on) => { auto = await app.autostart(on); draw(); },
   fix: (on) => { setFixing(on); redraw(); drawMenu(); },
   combo: (on) => store.set('combo', on),
+  library: async (on) => {
+    const res = await turnLibrary(on);
+    if (!res.ok) fail(why(res));
+    else toast(on ? 'O bot está procurando os arquivos. Eles aparecem em Arquivos.' : 'O bot parou de ler as mensagens. A lista volta se alguém ligar de novo.');
+    if (visible('bot')) draw();
+  },
   som: (on) => choose({ som: on })
 };
 
@@ -416,6 +424,10 @@ export function startSettings(info) {
   });
   view.addEventListener('keydown', (e) => { if (e.target.id === 'keys') catchKeys(e); });
   botState.on(() => { if (currentView() === 'ajustes') (section === 'bot' ? draw : drawMenu)(); });
+  libraryChanged.on(() => {
+    const box = visible('bot') && $('setting').querySelector('[data-toggle=library]');
+    if (box) box.checked = shelfState().ligado;
+  });
   register('ajustes', {
     enter: ({ section: want }) => {
       if (want) section = want;
