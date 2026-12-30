@@ -48,7 +48,7 @@
       <div class="pills" id="tabs" role="tablist" aria-label="Modelo"></div>
       <div class="columns">
         <div class="left">
-          <header class="head"><div><h1 id="tplname"></h1><p id="tplabout"></p></div></header>
+          <header class="head"><div class="named"><h1 id="tplname"></h1><p id="tplabout"></p></div></header>
           <form class="form" id="form" autocomplete="off"></form>
         </div>
         <div class="out">
@@ -72,8 +72,7 @@
     </section>
 
     <section class="view" id="view-demandas" aria-label="Demandas" hidden>
-      <header class="head"><div><h1>Demandas</h1><p id="dsub"></p></div><label class="find"><input type="text" id="dfind" placeholder="Buscar demanda" aria-label="Buscar demanda"></label><button type="button" class="btn main" id="dnew" data-act="new">Nova demanda</button></header>
-      <div class="pills" id="dseg" role="radiogroup" aria-label="Mostrar"></div>
+      <header class="head"><div class="named"><h1>Demandas</h1><p id="dsub"></p></div><div class="pills" id="dseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="dfind" placeholder="Buscar demanda" aria-label="Buscar demanda"></label><button type="button" class="btn main" id="dnew" data-act="new">Nova demanda</button></header>
       <div class="split">
         <div class="side">
           <div class="rows" id="drows" role="listbox" aria-label="Demandas"></div>
@@ -85,7 +84,7 @@
     </section>
 
     <section class="view" id="view-arquivos" aria-label="Arquivos" hidden>
-      <header class="head"><div><h1>Arquivos</h1><p id="fsub"></p></div><label class="find" id="ffindbox"><input type="text" id="ffind" placeholder="Nome, pessoa, addon, dentro do zip" aria-label="Buscar arquivo"></label></header>
+      <header class="head"><div class="named"><h1>Arquivos</h1><p id="fsub"></p></div><label class="find" id="ffindbox"><input type="text" id="ffind" placeholder="Nome, pessoa, addon, dentro do zip" aria-label="Buscar arquivo"></label></header>
       <div class="split" id="fsplit">
         <div class="side"><div class="rows" id="ffolders" role="listbox" aria-label="Pastas"></div><div id="fnote"></div></div>
         <div class="detail flat">
@@ -99,8 +98,7 @@
     </section>
 
     <section class="view" id="view-enviadas" aria-label="Enviadas" hidden>
-      <header class="head"><div><h1>Enviadas</h1><p>Tudo que saiu pelo app, pra editar, apagar ou usar de novo.</p></div><label class="find"><input type="text" id="sfind" placeholder="Buscar mensagem" aria-label="Buscar mensagem"></label></header>
-      <div class="pills" id="sseg" role="radiogroup" aria-label="Mostrar"></div>
+      <header class="head"><div class="named"><h1>Enviadas</h1><p>Tudo que saiu pelo app, pra editar, apagar ou usar de novo.</p></div><div class="pills" id="sseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="sfind" placeholder="Buscar mensagem" aria-label="Buscar mensagem"></label></header>
       <div class="split">
         <div class="side"><div class="rows" id="srows" role="listbox" aria-label="Mensagens"></div></div>
         <div class="detail flat" id="sdetail"></div>
@@ -108,7 +106,7 @@
     </section>
 
     <section class="view" id="view-ajustes" aria-label="Ajustes" hidden>
-      <header class="head"><div><h1>Ajustes</h1><p>Vale só neste PC, fora o que vem do bot.</p></div></header>
+      <header class="head"><div class="named"><h1>Ajustes</h1><p>Vale só neste PC, fora o que vem do bot.</p></div></header>
       <div class="split">
         <div class="side"><div class="rows" id="sections" role="listbox" aria-label="Ajustes"></div></div>
         <div class="detail setting" id="setting"></div>

@@ -179,9 +179,9 @@ function hintFor(c) {
 
 function drawPreview() {
   const c = read();
-  put($('chan'), `${icon(c.to.forum ? 'forum' : 'hash', 17)}<b>${esc(c.channel)}</b>${icon('down', 15)}`);
+  put($('chan'), `${icon(c.to.forum ? 'forum' : 'hash', 15)}<b>${esc(c.channel)}</b>${icon('down', 13)}`);
   $('topic').hidden = !c.to.forum;
-  put($('topic'), `<span>${esc(c.topic?.name || (c.topic ? 'No tópico do link' : c.lost ? c.asked : 'Post novo'))}</span>${icon('down', 14)}`);
+  put($('topic'), `<span>${esc(c.topic?.name || (c.topic ? 'No tópico do link' : c.lost ? c.asked : 'Post novo'))}</span>${icon('down', 12)}`);
   $('topic').classList.toggle('bad', c.lost);
   $('title').hidden = !c.opening;
   if (document.activeElement !== $('title')) $('title').value = (c.v._titulo || '').trim();
@@ -189,7 +189,7 @@ function drawPreview() {
   fitTitle();
   put($('dtags'), c.tags.map((x) => `<span>${esc(x)}</span>`).join(''));
   const name = c.to.via === 'bot' ? 'Gambiarra' : `Gambiarra${signature() ? ` · ${signature()}` : ''}`;
-  const pics = files.length && c.to.via !== 'paste' ? `<div class="pics">${files.map((f) => (f.image ? `<img src="${f.url}" alt="">` : `<span class="att">${icon('file', 16)}${esc(f.name)}</span>`)).join('')}</div>` : '';
+  const pics = files.length && c.to.via !== 'paste' ? `<div class="pics">${files.map((f) => (f.image ? `<img src="${f.url}" alt="">` : `<span class="att">${icon('file', 14)}${esc(f.name)}</span>`)).join('')}</div>` : '';
   if (!editing) {
     if (c.box) put($('messages'), message(name, demandBox(demandFrom(c.shown), bot.person?.nome)) + (pics ? message(name, pics) : ''));
     else if (c.body || pics) put($('messages'), (c.parts.length ? c.parts : ['']).map((p, i) => message(name, toHtml(p) + (i ? '' : pics))).join(''));

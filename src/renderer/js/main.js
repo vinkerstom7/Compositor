@@ -23,14 +23,14 @@ import { closePop, popOpen, toast } from './ui.js';
 const ICONS = { 'nav-escrever': 'write', 'nav-demandas': 'tasks', 'nav-arquivos': 'folder', 'nav-enviadas': 'sent', 'nav-ajustes': 'gear', pin: 'pin', min: 'min', close: 'close', askfile: 'clip', attach: 'clip', copy: 'copy', keep: 'keep', clear: 'trash' };
 
 function drawIcons() {
-  for (const [id, name] of Object.entries(ICONS)) $(id).insertAdjacentHTML('afterbegin', icon(name, id.startsWith('nav') ? 20 : 17));
-  for (const label of document.querySelectorAll('label.find')) label.insertAdjacentHTML('afterbegin', icon('search', 15));
+  for (const [id, name] of Object.entries(ICONS)) $(id).insertAdjacentHTML('afterbegin', icon(name, id.startsWith('nav') ? 18 : 15));
+  for (const label of document.querySelectorAll('label.find')) label.insertAdjacentHTML('afterbegin', icon('search', 14));
   $('askface').innerHTML = mascot('face');
   drawMax(false);
 }
 
 function drawMax(max) {
-  $('max').innerHTML = icon(max ? 'restore' : 'max', max ? 14 : 13);
+  $('max').innerHTML = icon(max ? 'restore' : 'max', max ? 13 : 12);
   $('max').title = max ? 'Restaurar' : 'Maximizar';
   $('max').setAttribute('aria-label', $('max').title);
 }

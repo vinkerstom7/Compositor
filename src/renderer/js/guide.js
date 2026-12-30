@@ -7,7 +7,8 @@ const NEWS = [
   ['Aba Arquivos', 'Tudo que a equipe manda no Discord aparece aqui, separado por addon. Clica e abre direto na mensagem.'],
   ['O que falta colocar', 'Marca o arquivo que já está no addon. O que ninguém marcou fica na pasta Falta colocar.'],
   ['A busca olha dentro do zip', 'Acha por nome, pessoa, addon, tópico, data e pelo que tem dentro dos zips.'],
-  ['Arquivos na demanda', 'Cada demanda mostra o que foi mandado no tópico dela.']
+  ['Arquivos na demanda', 'Cada demanda mostra o que foi mandado no tópico dela.'],
+  ['Tudo mais compacto', 'Barras, listas e botões menores, com mais coisa à vista sem rolar.']
 ];
 
 const STEPS = () => [

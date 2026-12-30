@@ -36,9 +36,9 @@ const voiced = new Map();
 const ICON = { new: 'plus', check: 'check', edit: 'write', gone: 'trash', lost: 'trash' };
 
 function face(s) {
-  if (s.tipo === 'status') return `<span class="storyicon ring${s.status === 'pronta' ? ' full' : ''}" style="--c:${COLOR[s.status]};--p:100" title="${STATUS_LABEL[s.status]}">${s.status === 'pronta' ? icon('check', 12) : ''}</span>`;
+  if (s.tipo === 'status') return `<span class="storyicon ring${s.status === 'pronta' ? ' full' : ''}" style="--c:${COLOR[s.status]};--p:100" title="${STATUS_LABEL[s.status]}">${s.status === 'pronta' ? icon('check', 10) : ''}</span>`;
   const loud = s.tipo === 'new' || (s.tipo === 'check' && s.marcados.length);
-  return `<span class="storyicon${loud ? ' loud' : ''}">${icon(s.tipo === 'check' && !s.marcados.length ? 'undo' : ICON[s.tipo], 15)}</span>`;
+  return `<span class="storyicon${loud ? ' loud' : ''}">${icon(s.tipo === 'check' && !s.marcados.length ? 'undo' : ICON[s.tipo], 14)}</span>`;
 }
 
 const isToday = (at) => dayOf(new Date(at * 1000)) === dayOf(new Date());
@@ -78,7 +78,7 @@ function draw() {
     ? '<p class="none">Aqui aparece quem criou e quem marcou cada demanda. Pra isso o app precisa do bot, que junta a equipe toda.</p><button type="button" class="btn small" data-act="bot">Conectar ao bot</button>'
     : `<p class="none">${all.length ? 'Nada seu por aqui.' : 'Quando alguém criar uma demanda ou marcar um item, aparece aqui.'}</p>`;
   const top = panel.querySelector('.storylist')?.scrollTop ?? 0;
-  panel.innerHTML = `<header><h3>Notificações</h3><button type="button" class="round" data-act="tune" title="Ajustar as notificações" aria-label="Ajustar as notificações">${icon('gear', 16)}</button></header>${all.length ? `<div class="pills" role="radiogroup" aria-label="Mostrar">${segment('novidades', options, filter)}</div>` : ''}<div class="storylist">${list.join('') || `<div class="storynone">${none}</div>`}</div>`;
+  panel.innerHTML = `<header><h3>Notificações</h3><button type="button" class="round" data-act="tune" title="Ajustar as notificações" aria-label="Ajustar as notificações">${icon('gear', 14)}</button></header>${all.length ? `<div class="pills" role="radiogroup" aria-label="Mostrar">${segment('novidades', options, filter)}</div>` : ''}<div class="storylist">${list.join('') || `<div class="storynone">${none}</div>`}</div>`;
   panel.querySelector('.storylist').scrollTop = top;
 }
 
@@ -95,7 +95,7 @@ export function openBell() {
   fresh = new Set(unread().map((s) => s.id));
   panel = box;
   draw();
-  const width = Math.min(410, innerWidth - 16);
+  const width = Math.min(360, innerWidth - 16);
   if (!popover($('bell'), box, { width, end: true, onClose: () => { panel = null; } })) return;
   box.addEventListener('click', onClick);
   box.addEventListener('keydown', onKey);
@@ -251,7 +251,7 @@ async function beat() {
 export const testNotice = () => app.notice.show({ id: TEST, title: 'O aviso chega assim', body: 'Quem fez, o que marcou e em qual demanda.', sound: choice().som });
 
 export function startBell() {
-  $('bell').insertAdjacentHTML('afterbegin', icon('bell', 17));
+  $('bell').insertAdjacentHTML('afterbegin', icon('bell', 15));
   $('bell').addEventListener('click', openBell);
   activityChanged.on(() => {
     if (lookAtPanel()) return;

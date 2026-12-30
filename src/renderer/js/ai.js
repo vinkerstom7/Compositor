@@ -14,7 +14,7 @@ import { templateOf, templates } from './templates.js';
 import { confirmBox, el, toast } from './ui.js';
 
 export const ai = { found: false, name: 'Claude', nick: 'Claudinho' };
-const LINE = 20;
+const LINE = 18;
 const TALL = 140;
 const SHOWN = 4;
 const LISTED = 6;
@@ -54,7 +54,7 @@ function setLine(line, { text, kind = '', list = [], actions = [] }) {
   const shown = list.length > LISTED + 1 ? list.slice(0, LISTED) : list;
   const more = list.length - shown.length;
   line.className = `did ${kind}`.trim();
-  line.innerHTML = `${kind === 'wait' ? '<i class="spin"></i>' : icon(MARKS[kind] ?? 'check', 14)}<div><p>${esc(text)}</p>${shown.length ? `<ul>${shown.map((x) => `<li>${esc(x)}</li>`).join('')}${more ? `<li class="rest">e mais ${more}</li>` : ''}</ul>` : ''}${actions.length ? `<div class="deeds">${actions.map((a, i) => `<button type="button" class="${a.main ? 'btn small main' : 'btn small'} ${a.kind ?? ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>`;
+  line.innerHTML = `${kind === 'wait' ? '<i class="spin"></i>' : icon(MARKS[kind] ?? 'check', 13)}<div><p>${esc(text)}</p>${shown.length ? `<ul>${shown.map((x) => `<li>${esc(x)}</li>`).join('')}${more ? `<li class="rest">e mais ${more}</li>` : ''}</ul>` : ''}${actions.length ? `<div class="deeds">${actions.map((a, i) => `<button type="button" class="${a.main ? 'btn small main' : 'btn small'} ${a.kind ?? ''}" data-i="${i}">${esc(a.label)}</button>`).join('')}</div>` : ''}</div>`;
   line.onclick = (e) => {
     const button = e.target.closest('button[data-i]');
     if (button && !button.disabled) actions[button.dataset.i].run(button);
@@ -292,7 +292,7 @@ const problem = (code) =>
 function setBusy(on) {
   busy = on;
   $('ask').classList.toggle('busy', on);
-  $('asksend').innerHTML = on ? '<i class="stop"></i>' : icon('up', 17);
+  $('asksend').innerHTML = on ? '<i class="stop"></i>' : icon('up', 14);
   $('asksend').setAttribute('aria-label', on ? 'Parar' : 'Pedir');
 }
 

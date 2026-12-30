@@ -106,7 +106,7 @@ document.addEventListener('pointerdown', (e) => {
 addEventListener('resize', closePop);
 
 export function menu(anchor, items) {
-  const box = el(`<div class="menu" role="menu">${items.map((m, i) => (m.label ? `<button type="button" role="menuitem" class="${m.danger ? 'danger' : ''}" data-i="${i}">${m.icon ? icon(m.icon, 16) : ''}<span>${esc(m.label)}</span></button>` : '<hr>')).join('')}</div>`);
+  const box = el(`<div class="menu" role="menu">${items.map((m, i) => (m.label ? `<button type="button" role="menuitem" class="${m.danger ? 'danger' : ''}" data-i="${i}">${m.icon ? icon(m.icon, 15) : ''}<span>${esc(m.label)}</span></button>` : '<hr>')).join('')}</div>`);
   box.addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (!button) return;
@@ -137,7 +137,7 @@ export function segment(name, options, value) {
 }
 
 export function picker(anchor, { items, placeholder, width = 300, multi = false, onPick, onText }) {
-  const box = el(`<div class="picker">${placeholder ? `<label class="find">${icon('search', 15)}<input type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false"></label>` : ''}<div class="options" role="listbox"${multi ? ' aria-multiselectable="true"' : ''} tabindex="-1"></div></div>`);
+  const box = el(`<div class="picker">${placeholder ? `<label class="find">${icon('search', 14)}<input type="text" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false"></label>` : ''}<div class="options" role="listbox"${multi ? ' aria-multiselectable="true"' : ''} tabindex="-1"></div></div>`);
   const input = box.querySelector('input');
   const list = box.querySelector('.options');
   let shown = [];
@@ -155,7 +155,7 @@ export function picker(anchor, { items, placeholder, width = 300, multi = false,
         .map((item, i) => {
           const head = item.group && item.group !== group ? `<div class="group">${esc(item.group)}</div>` : '';
           group = item.group ?? group;
-          return `${head}<button type="button" role="option" tabindex="-1" class="${i === active ? 'active' : ''}" aria-selected="${!!item.on}" data-i="${i}">${item.icon ? icon(item.icon, 16) : ''}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}${item.on ? icon('check', 15) : ''}</button>`;
+          return `${head}<button type="button" role="option" tabindex="-1" class="${i === active ? 'active' : ''}" aria-selected="${!!item.on}" data-i="${i}">${item.icon ? icon(item.icon, 16) : ''}<span>${esc(item.label)}</span>${item.hint ? `<small>${esc(item.hint)}</small>` : ''}${item.on ? icon('check', 14) : ''}</button>`;
         })
         .join('') || '<p class="none">Nada com esse nome.</p>';
     list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });

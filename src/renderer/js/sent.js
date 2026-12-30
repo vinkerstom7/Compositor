@@ -80,7 +80,7 @@ function rowFor(r) {
 }
 
 const draftRow = (d) =>
-  `<div class="row draft" data-draft="${d.id}"><button type="button" class="rowmain" data-use="${d.id}"><span class="rowtext"><b>${esc(d.title)}</b><small>${esc(templateOf(d.tpl)?.label ?? '')}, ${ago(d.at)}</small></span></button><button type="button" class="round" data-dropdraft="${d.id}" title="Apagar rascunho" aria-label="Apagar rascunho">${icon('trash', 15)}</button></div>`;
+  `<div class="row draft" data-draft="${d.id}"><button type="button" class="rowmain" data-use="${d.id}"><span class="rowtext"><b>${esc(d.title)}</b><small>${esc(templateOf(d.tpl)?.label ?? '')}, ${ago(d.at)}</small></span></button><button type="button" class="round" data-dropdraft="${d.id}" title="Apagar rascunho" aria-label="Apagar rascunho">${icon('trash', 14)}</button></div>`;
 
 function drawList() {
   const all = list();
@@ -128,7 +128,7 @@ function drawDetail() {
       : message(nameOnDiscord(r), p.text ? toHtml(p.text) : '<p class="ghost">Só arquivo, sem texto.</p>', when);
   box.innerHTML = `
     <section class="discord solo">
-      <header class="dhead"><button type="button" class="round back" data-act="back" aria-label="Voltar pra lista">${icon('back')}</button><span class="chan">${icon(isForum(r.channel) ? 'forum' : 'hash', 17)}<b>${esc(r.channel)}</b></span><span class="space"></span>${r.link ? `<button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 17)}</button>` : ''}<button type="button" class="round" data-act="menu" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 17)}</button></header>
+      <header class="dhead"><button type="button" class="round back" data-act="back" aria-label="Voltar pra lista">${icon('back')}</button><span class="chan">${icon(isForum(r.channel) ? 'forum' : 'hash', 17)}<b>${esc(r.channel)}</b></span><span class="space"></span>${r.link ? `<button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 17)}</button>` : ''}<button type="button" class="round" data-act="menu" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 15)}</button></header>
       <div class="dbody">${r.title ? `<h2 class="dtitle">${esc(r.title)}</h2>` : ''}${r.parts.map(text).join('')}${r.files?.length ? `<p class="ghost apart">${plural(r.files.length, 'arquivo foi', 'arquivos foram')} junto: ${esc(r.files.join(', '))}</p>` : ''}</div>
     </section>
     <div class="sendrow">${
@@ -136,7 +136,7 @@ function drawDetail() {
         ? '<button type="button" class="btn main" data-act="save">Salvar no Discord</button><button type="button" class="btn" data-act="cancel">Cancelar</button>'
         : demand
           ? '<button type="button" class="btn main" data-act="demand">Abrir em Demandas</button>'
-          : `<button type="button" class="btn main" data-act="edit">${icon('write', 15)}Editar</button><button type="button" class="btn" data-act="reuse">${icon('again', 15)}Usar de novo</button><button type="button" class="btn" data-act="drop">${icon('trash', 15)}Apagar</button>`
+          : `<button type="button" class="btn main" data-act="edit">${icon('write', 15)}Editar</button><button type="button" class="btn" data-act="reuse">${icon('again', 15)}Usar de novo</button><button type="button" class="btn" data-act="drop">${icon('trash', 14)}Apagar</button>`
     }</div>`;
   box.querySelectorAll('textarea').forEach((x) => { grow(x, 2000); count(x); });
   if (editing) box.querySelector('textarea')?.focus();

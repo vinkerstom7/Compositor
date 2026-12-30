@@ -50,8 +50,8 @@ const teamView = () => `
   <div class="field"><label for="who">Assinar como</label><input id="who" type="text" maxlength="32" autocomplete="off" value="${esc(signature())}" placeholder="Seu nome"><small>Aparece junto do nome Gambiarra e nos checks que você marca.</small></div>
   <h3>Pessoas da equipe</h3>
   <p class="quiet">O ID do Discord faz a menção funcionar de verdade. Pra pegar: Configurações do Discord, Avançado, liga o Modo desenvolvedor. Depois clica na pessoa com o botão direito e em Copiar ID do usuário.</p>
-  <div class="people">${rows.map((r, i) => `<div class="personrow"><input data-row="${i}" data-col="name" value="${esc(r.name)}" placeholder="Nome" maxlength="24" aria-label="Nome"><input data-row="${i}" data-col="id" value="${esc(r.id)}" placeholder="ID do Discord" inputmode="numeric" maxlength="25" aria-label="ID do Discord de ${esc(r.name || 'pessoa nova')}"><button type="button" class="round" data-act="droprow" data-i="${i}" aria-label="Tirar ${esc(r.name || 'linha')}">${icon('trash', 15)}</button></div>`).join('')}</div>
-  ${rows.length < MAX_PEOPLE ? `<button type="button" class="link" data-act="addrow">${icon('plus', 14)}Adicionar pessoa</button>` : ''}
+  <div class="people">${rows.map((r, i) => `<div class="personrow"><input data-row="${i}" data-col="name" value="${esc(r.name)}" placeholder="Nome" maxlength="24" aria-label="Nome"><input data-row="${i}" data-col="id" value="${esc(r.id)}" placeholder="ID do Discord" inputmode="numeric" maxlength="25" aria-label="ID do Discord de ${esc(r.name || 'pessoa nova')}"><button type="button" class="round" data-act="droprow" data-i="${i}" aria-label="Tirar ${esc(r.name || 'linha')}">${icon('trash', 14)}</button></div>`).join('')}</div>
+  ${rows.length < MAX_PEOPLE ? `<button type="button" class="link" data-act="addrow">${icon('plus', 13)}Adicionar pessoa</button>` : ''}
   <p class="problem" id="teamnote"></p>
   <h3>Cargos</h3>
   <p class="quiet">${allRoles().length ? esc(allRoles().map((r) => `@${r.name}`).join(', ')) : 'Nenhum ainda. Eles chegam pelo bot ou pelo código de configuração, em Canais.'}</p>`;
@@ -61,7 +61,7 @@ const channelsView = () => `
   <div class="hooks">${channelList()
     .map((name) =>
       hooks[name]
-        ? `<div class="hook"><b>#${esc(name)}</b><span class="good">${icon('check', 14)}Conectado</span><button type="button" class="link" data-act="drophook" data-name="${esc(name)}">Tirar</button></div>`
+        ? `<div class="hook"><b>#${esc(name)}</b><span class="good">${icon('check', 13)}Conectado</span><button type="button" class="link" data-act="drophook" data-name="${esc(name)}">Tirar</button></div>`
         : `<div class="hook"><b>#${esc(name)}</b><input type="password" autocomplete="off" spellcheck="false" data-hook="${esc(name)}" placeholder="Cola o link do webhook" aria-label="Link do webhook de ${esc(name)}"><small></small></div>`
     )
     .join('')}</div>
@@ -139,7 +139,7 @@ const SECTIONS = [
 const readRows = () => people.map((name) => ({ name, id: idOf(name) }));
 
 function drawMenu() {
-  $('sections').innerHTML = SECTIONS.map((s) => `<button type="button" class="row" role="option" aria-selected="${s.id === section}" data-section="${s.id}"><span class="kind">${icon(s.icon, 17)}</span><span class="rowtext"><b>${s.label}</b><small>${esc(s.state())}</small></span></button>`).join('');
+  $('sections').innerHTML = SECTIONS.map((s) => `<button type="button" class="row" role="option" aria-selected="${s.id === section}" data-section="${s.id}"><span class="kind">${icon(s.icon, 15)}</span><span class="rowtext"><b>${s.label}</b><small>${esc(s.state())}</small></span></button>`).join('');
 }
 
 function draw() {

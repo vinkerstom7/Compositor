@@ -67,7 +67,7 @@ function foldersOf(files) {
 const inFolder = (e) => folder === ALL || (folder === WAITING ? e.waiting : (e.addon ? coreName(e.addon) : LOOSE) === folder);
 
 const folderRow = (f) =>
-  `<button type="button" class="row folder" role="option" aria-selected="${f.id === folder}" data-folder="${esc(f.id)}"><span class="kind">${icon(f.icon, 17)}</span><span class="rowtext"><b>${esc(f.label)}</b></span><span class="rowend">${f.waiting ? `<em class="waits" title="${plural(f.waiting, 'falta', 'faltam')} colocar no addon">${f.waiting}</em>` : ''}<small${f.loud ? ' class="loud"' : ''}>${f.count || ''}</small></span></button>`;
+  `<button type="button" class="row folder" role="option" aria-selected="${f.id === folder}" data-folder="${esc(f.id)}"><span class="kind">${icon(f.icon, 15)}</span><span class="rowtext"><b>${esc(f.label)}</b></span><span class="rowend">${f.waiting ? `<em class="waits" title="${plural(f.waiting, 'falta', 'faltam')} colocar no addon">${f.waiting}</em>` : ''}<small${f.loud ? ' class="loud"' : ''}>${f.count || ''}</small></span></button>`;
 
 function drawFolders(files) {
   const all = foldersOf(files);
@@ -230,8 +230,8 @@ function pickPlace(anchor) {
 
 export function startLibrary() {
   const view = $('view-arquivos');
-  $('fgroup').innerHTML = `${icon('sort', 15)}<span></span>`;
-  $('frefresh').innerHTML = icon('refresh', 16);
+  $('fgroup').innerHTML = `${icon('sort', 14)}<span></span>`;
+  $('frefresh').innerHTML = icon('refresh', 14);
   $('fback').innerHTML = icon('back');
   paintThumbs = thumbs($('frows'));
   view.addEventListener('click', (e) => {

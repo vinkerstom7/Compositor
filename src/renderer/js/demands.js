@@ -46,7 +46,7 @@ const nameFor = (d) => d.tarefa || d.titulo || 'Sem título';
 
 function ring(d) {
   const { done, total } = progress(d);
-  if (d.status === 'pronta') return `<span class="ring full" style="--c:${COLOR.pronta}">${icon('check', 12)}</span>`;
+  if (d.status === 'pronta') return `<span class="ring full" style="--c:${COLOR.pronta}">${icon('check', 10)}</span>`;
   const share = total ? Math.max(4, Math.round((done / total) * 100)) : d.status === 'a fazer' ? 0 : 100;
   return `<span class="ring" style="--c:${COLOR[d.status]};--p:${share}" title="${STATUS_LABEL[d.status]}"></span>`;
 }
@@ -59,15 +59,14 @@ function rowFor(d) {
   const about = [d.addon, owners(d)].filter(Boolean).join(', ');
   const story = isNew(d) && latestOf(d.id);
   const said = story && !byMe(story) ? shortStory(story) : '';
-  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small${said ? ' class="said-by"' : ''}>${esc(said || about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 13)}</small>` : ''}</span></button>`;
+  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small${said ? ' class="said-by"' : ''}>${esc(said || about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 12)}</small>` : ''}</span></button>`;
 }
 
 function drawList() {
   const all = lists();
   const late = all.abertas.filter((d) => d.prazo && daysUntil(d.prazo) < 0).length;
-  $('dsub').textContent = all.abertas.length
-    ? [plural(all.abertas.length, 'aberta', 'abertas'), all.minhas.length ? `${all.minhas.length} com você` : '', late ? plural(late, 'atrasada', 'atrasadas') : ''].filter(Boolean).join(', ')
-    : 'Tarefas com responsável, prazo e checklist.';
+  $('dsub').textContent = late ? plural(late, 'atrasada', 'atrasadas') : all.abertas.length ? '' : 'Tarefas com responsável, prazo e checklist.';
+  $('dsub').classList.toggle('late', late > 0);
   put($('dseg'), segment('demandas', [
     { id: 'abertas', label: 'Abertas', count: all.abertas.length },
     { id: 'minhas', label: 'Minhas', count: all.minhas.length },
@@ -135,7 +134,7 @@ const itemRow = (i) =>
   `<li data-item="${i.id}" class="${i.feito ? 'done' : ''}"${renaming === i.id ? '' : ' draggable="true"'}>${
     renaming === i.id
       ? `<span class="tick"></span><input class="rename" value="${esc(i.texto)}" maxlength="120" aria-label="Texto do item">`
-      : `<button type="button" class="tick" role="checkbox" aria-checked="${i.feito}" aria-label="${esc(i.texto)}">${icon('check', 13)}</button><span class="what"><span>${esc(i.texto)}</span></span>${i.feito ? `<small>${esc([i.por, i.em ? ago(i.em) : ''].filter(Boolean).join(', '))}</small>` : ''}<span class="itemtools"><button type="button" data-do="rename" aria-label="Mudar o texto" title="Mudar o texto">${icon('write', 14)}</button><button type="button" data-do="drop" aria-label="Tirar item" title="Tirar">${icon('close', 14)}</button><i title="Arrastar">${icon('grip', 14)}</i></span>`
+      : `<button type="button" class="tick" role="checkbox" aria-checked="${i.feito}" aria-label="${esc(i.texto)}">${icon('check', 11)}</button><span class="what"><span>${esc(i.texto)}</span></span>${i.feito ? `<small>${esc([i.por, i.em ? ago(i.em) : ''].filter(Boolean).join(', '))}</small>` : ''}<span class="itemtools"><button type="button" data-do="rename" aria-label="Mudar o texto" title="Mudar o texto">${icon('write', 13)}</button><button type="button" data-do="drop" aria-label="Tirar item" title="Tirar">${icon('close', 13)}</button><i title="Arrastar">${icon('grip', 13)}</i></span>`
   }</li>`;
 
 function drawItems(d) {
@@ -151,7 +150,7 @@ function drawItems(d) {
 function drawStatus(d) {
   put($('dstatus'), STATUSES.map((s) => `<button type="button" role="radio" aria-checked="${s === d.status}" data-status="${s}" style="--c:${COLOR[s]}"><i></i>${STATUS_LABEL[s]}</button>`).join(''));
   $('dwarn').hidden = !d.atrasada;
-  if (d.atrasada) $('dwarn').innerHTML = `${icon('warn', 15)}<span>Mudou aqui, mas não no Discord. ${esc(d.atrasada)}</span>${d.sumiu ? '<button type="button" class="link" data-act="forget">Tirar da lista</button>' : '<button type="button" class="link" data-act="retry">Tentar de novo</button>'}`;
+  if (d.atrasada) $('dwarn').innerHTML = `${icon('warn', 14)}<span>Mudou aqui, mas não no Discord. ${esc(d.atrasada)}</span>${d.sumiu ? '<button type="button" class="link" data-act="forget">Tirar da lista</button>' : '<button type="button" class="link" data-act="retry">Tentar de novo</button>'}`;
 }
 
 const spot = (d) => (inThread(d) ? 'tópico' : 'canal');
@@ -200,7 +199,7 @@ function drawBeside(d) {
         <div class="field"><label for="n_area">Área</label><select id="n_area" data-new="area">${areaOptions(f.area)}</select></div>
         <div class="newrow"><button class="btn main">Criar neste ${spot(d)}</button><button type="button" class="btn" data-act="nolist">Cancelar</button></div>
       </form>`
-    : `<button type="button" class="beside" data-act="newlist">${icon('tasks', 15)}${f ? 'Continuar o outro checklist' : `Outro checklist neste ${spot(d)}`}</button>`;
+    : `<button type="button" class="beside" data-act="newlist">${icon('tasks', 14)}${f ? 'Continuar o outro checklist' : `Outro checklist neste ${spot(d)}`}</button>`;
   const text = $('n_itens');
   if (text) grow(text);
 }
@@ -247,7 +246,10 @@ async function createBeside(form) {
 const aboutOf = (d) => [d.addon, d.data ? `passada em ${dayFull(d.data)}` : '', d.autor?.nome ? `por ${d.autor.nome}` : ''].filter(Boolean).join(', ');
 
 function drawSave() {
-  $('dsave').hidden = !dirtyKeys().length;
+  const bar = $('dsave');
+  const was = bar.hidden;
+  bar.hidden = !dirtyKeys().length;
+  if (was && !bar.hidden && $('ddetail').contains(document.activeElement)) document.activeElement.scrollIntoView({ block: 'nearest' });
 }
 
 function drawOwners() {
@@ -271,17 +273,15 @@ function drawDetail() {
     <header class="dtop">
       <button type="button" class="round back" data-act="back" aria-label="Voltar pra lista">${icon('back')}</button>
       <textarea class="bigtitle" data-f="tarefa" rows="1" maxlength="90" aria-label="Tarefa">${esc(edit.tarefa)}</textarea>
-      <button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 17)}</button>
-      <button type="button" class="round" data-act="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 17)}</button>
+      <button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 15)}</button>
+      <button type="button" class="round" data-act="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 15)}</button>
     </header>
-    <p class="about" id="dabout">${esc(aboutOf(d))}</p>
-    <div class="status" id="dstatus" role="radiogroup" aria-label="Status"></div>
+    <div class="facts"><div class="status" id="dstatus" role="radiogroup" aria-label="Status"></div><p class="about" id="dabout">${esc(aboutOf(d))}</p></div>
     <div class="alert" id="dwarn" hidden></div>
     <section class="checks">
-      <header><h3>Checklist</h3><span id="dcount"></span></header>
-      <div class="progress"><i id="dbar"></i></div>
+      <header><h3>Checklist</h3><span id="dcount"></span><div class="progress"><i id="dbar"></i></div></header>
       <ul id="ditems"></ul>
-      <label class="add" id="dadd">${icon('plus', 15)}<input type="text" placeholder="Adicionar item" maxlength="2000" aria-label="Adicionar item"></label>
+      <label class="add" id="dadd">${icon('plus', 14)}<input type="text" placeholder="Adicionar item" maxlength="2000" aria-label="Adicionar item"></label>
     </section>
     <section class="family">
       <h3 id="dkinhead" hidden></h3>
@@ -291,7 +291,7 @@ function drawDetail() {
     <section class="delivered" id="dfiles">
       <header><h3>Arquivos do tópico</h3><span id="dfcount"></span></header>
       <div id="dfrows"></div>
-      <button type="button" class="beside" data-act="sendfile">${icon('clip', 15)}Mandar arquivo neste tópico</button>
+      <button type="button" class="beside" data-act="sendfile">${icon('clip', 14)}Mandar arquivo neste tópico</button>
     </section>
     <section class="more">
       <div class="field wide"><label for="d_oque">O que fazer</label><textarea id="d_oque" data-f="oque" rows="3">${esc(edit.oque)}</textarea></div>
@@ -736,7 +736,7 @@ export function startDemands() {
     watchLive();
     drawList();
   });
-  $('dnew').insertAdjacentHTML('afterbegin', icon('plus', 16));
+  $('dnew').insertAdjacentHTML('afterbegin', icon('plus', 14));
   register('demandas', {
     enter: async ({ id, fresh }) => {
       loadDemands({ force: true });
