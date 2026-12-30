@@ -1,6 +1,6 @@
 import { $, app, esc, plain, sleep, store } from './base.js';
 import { TOPICS, readAnswer, rulesFor } from './askrules.js';
-import { canSend, fillFrom, keepDraft, openOffer, postDone, sendText, settled, submit } from './compose.js';
+import { canSend, composing, fillFrom, keepDraft, openOffer, postDone, sendText, settled, submit } from './compose.js';
 import { applyEdit, demandOf, lookAtDemands, quoted } from './demandai.js';
 import { askRemove, hasUnsaved, onScreen } from './demands.js';
 import { channelOf, inThread, loadDemands, topicOf } from './demandstore.js';
@@ -88,7 +88,7 @@ const see = (open) => ({
 const seeDemand = ({ id, added }) => see(() => go('demandas', { id, fresh: added.map((i) => i.id) }));
 
 function follow(id, fresh = []) {
-  if (currentView() === 'demandas' && !hasUnsaved()) go('demandas', { id, fresh });
+  if (currentView() === 'demandas' && !composing() && !hasUnsaved()) go('demandas', { id, fresh });
 }
 
 async function runDemand(data, places, turn) {
@@ -175,7 +175,7 @@ async function runPost(item) {
     remember(turn, 'não consegui encaixar o post nos campos.');
     return setLine(line, { text: 'Não consegui encaixar a resposta nos campos. Pede de novo com mais detalhe.', kind: 'bad' });
   }
-  go('escrever');
+  done.show();
   const mine = filesFor(data.anexar);
   const added = mine.length ? await addFiles(mine.map((f) => f.file)) : [];
   const old = new Map(mine.map((f) => [f, f.used]));
@@ -213,8 +213,8 @@ function stashFilled() {
 async function confirmSend() {
   const mine = filled?.done.waiting() ? filled : null;
   if (mine) mine.done.show();
-  else go('escrever');
-  if (!canSend()) return say('bad', 'Não tem nada pronto pra enviar em Escrever.');
+  else if (!composing()) go('escrever');
+  if (!canSend()) return say('bad', 'Não tem nada pronto pra enviar.');
   const where = sendText();
   if (await confirmBox({ title: `${where}?`, text: 'Vai do jeito que está na prévia.', options: [{ value: 'yes', label: 'Enviar' }] })) await submit();
 }
@@ -224,7 +224,7 @@ async function sendFilled(button) {
   filled.done.show();
   if (button.textContent !== sendText()) {
     button.textContent = sendText();
-    return toast('O destino mudou em Escrever. Confere e clica de novo.');
+    return toast('O destino mudou. Confere e clica de novo.');
   }
   button.disabled = true;
   if (!(await submit())) button.disabled = false;
@@ -260,7 +260,7 @@ async function run(blocks, places, turn) {
       const { line, undo } = filled;
       undo();
       setLine(line, { text: 'Limpei esse post: não era isso.', kind: 'off' });
-    } else setLine(addLine(''), { text: 'O post em Escrever ficou como está, porque você já mexeu nele.', kind: 'no' });
+    } else setLine(addLine(''), { text: 'O post aberto ficou como está, porque você já mexeu nele.', kind: 'no' });
   }
   const posts = [];
   for (const { kind, data } of blocks) {

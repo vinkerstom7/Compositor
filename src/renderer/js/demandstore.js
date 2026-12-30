@@ -267,6 +267,7 @@ export async function editDemand(id, { fields = {}, items = (now) => now }) {
   if (!same(labels(next), labels(d.itens))) {
     keys.push('itens');
     before.itens = structuredClone(d.itens);
+    if (complete(d) && next.some((i) => !i.feito)) reopen(d);
     d.itens = next;
   }
   if (!keys.length) return { ok: true, demand: d };
@@ -275,6 +276,9 @@ export async function editDemand(id, { fields = {}, items = (now) => now }) {
   const res = await sync(d);
   return { ok: true, demand: d, warning: res.ok ? '' : res.error };
 }
+
+const complete = (d) => d.itens.length > 0 && d.itens.every((i) => i.feito);
+const reopen = (d) => { if (d.status === 'em revisão') d.status = 'fazendo'; };
 
 export const changeDemand = (id, fields) => editDemand(id, { fields });
 export const changeItems = (id, items) => editDemand(id, { items });
@@ -293,13 +297,14 @@ export async function toggleItem(id, itemId, on) {
   const d = findDemand(id);
   if (!d) return { ok: false, error: 'Essa demanda não existe mais.' };
   const before = d.status;
+  const whole = complete(d);
   const old = tick(d, itemId, on);
   if (!old) return { ok: false, error: 'Esse item não existe mais.' };
   if (isLocal(d)) {
-    const { done, total } = progress(d);
     let finished = false;
+    if (!on && whole) reopen(d);
     if (on && d.status === 'a fazer') d.status = 'fazendo';
-    if (on && done === total && ['a fazer', 'fazendo'].includes(d.status)) {
+    if (on && complete(d) && ['a fazer', 'fazendo'].includes(d.status)) {
       d.status = 'em revisão';
       finished = true;
     }

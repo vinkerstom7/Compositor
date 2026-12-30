@@ -105,16 +105,19 @@ document.addEventListener('pointerdown', (e) => {
 });
 addEventListener('resize', closePop);
 
-export function menu(anchor, items) {
-  const box = el(`<div class="menu" role="menu">${items.map((m, i) => (m.label ? `<button type="button" role="menuitem" class="${m.danger ? 'danger' : ''}" data-i="${i}">${m.icon ? icon(m.icon, 15) : ''}<span>${esc(m.label)}</span></button>` : '<hr>')).join('')}</div>`);
+export function menu(anchor, items, { end = true } = {}) {
+  const box = el(`<div class="menu" role="menu">${items.map((m, i) => (m.label ? `<button type="button" role="menuitem" class="${m.danger ? 'danger' : ''}" data-i="${i}">${m.icon ? icon(m.icon, 15) : m.dot ? `<i class="statedot" style="--c:${m.dot}"></i>` : ''}<span>${esc(m.label)}</span>${m.on ? icon('check', 14) : ''}</button>` : '<hr>')).join('')}</div>`);
   box.addEventListener('click', (e) => {
     const button = e.target.closest('button');
     if (!button) return;
     closePop();
     items[button.dataset.i].run();
   });
-  if (popover(anchor, box, { end: true })) box.querySelector('button')?.focus();
+  if (popover(anchor, box, { end })) box.querySelector('button')?.focus();
 }
+
+export const foldMark = (label, more = '') => `${icon('down', 13)}${esc(label)}${more ? `<small>${esc(more)}</small>` : ''}`;
+export const foldButton = (act, open, label, more) => `<button type="button" class="fold" data-act="${act}" aria-expanded="${open}">${foldMark(label, more)}</button>`;
 
 export function spark(target) {
   if (!target || matchMedia('(prefers-reduced-motion: reduce)').matches) return;

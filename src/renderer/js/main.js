@@ -3,7 +3,7 @@ import { attach, startAi } from './ai.js';
 import { startBell } from './bell.js';
 import { botState, connect } from './bot.js';
 import { mascot } from './brand.js';
-import { detect, flushDrafts, isEditingText, selectTemplate, startCompose, stopEditing, submit } from './compose.js';
+import { composing, detect, flushDrafts, isEditingText, startCompose, stopEditing, submit } from './compose.js';
 import { badge, startDemands } from './demands.js';
 import { demandsChanged } from './demandstore.js';
 import { freshenHooks } from './discord.js';
@@ -12,7 +12,7 @@ import { greet } from './guide.js';
 import { icon } from './icons.js';
 import { startLibrary } from './library.js';
 import { freshCount, libraryChanged, loadLibrary } from './librarystore.js';
-import { currentView, go, register } from './nav.js';
+import { currentView, go } from './nav.js';
 import { clearTemp } from './paste.js';
 import { startSent } from './sent.js';
 import { setPin, startSettings } from './settings.js';
@@ -20,7 +20,7 @@ import { team } from './team.js';
 import { applyTheme } from './theme.js';
 import { closePop, popOpen, toast } from './ui.js';
 
-const ICONS = { 'nav-escrever': 'write', 'nav-demandas': 'tasks', 'nav-arquivos': 'folder', 'nav-enviadas': 'sent', 'nav-ajustes': 'gear', pin: 'pin', min: 'min', close: 'close', askfile: 'clip', attach: 'clip', copy: 'copy', keep: 'keep', clear: 'trash' };
+const ICONS = { 'nav-escrever': 'write', 'nav-demandas': 'tasks', 'nav-arquivos': 'folder', 'nav-enviadas': 'sent', 'nav-ajustes': 'gear', pin: 'pin', min: 'min', close: 'close', askfile: 'clip', attach: 'clip', keep: 'keep', morepost: 'more' };
 
 function drawIcons() {
   for (const [id, name] of Object.entries(ICONS)) $(id).insertAdjacentHTML('afterbegin', icon(name, id.startsWith('nav') ? 18 : 15));
@@ -104,12 +104,12 @@ function startFiles() {
     e.preventDefault();
     stop();
     if ($('ask').contains(e.target)) return attach(e.dataTransfer.files);
-    go('escrever');
+    if (!composing()) go('escrever');
     addFiles(e.dataTransfer.files);
   });
   document.addEventListener('paste', (e) => {
     const list = pasted(e);
-    if (!list.length || currentView() !== 'escrever') return;
+    if (!list.length || !composing()) return;
     e.preventDefault();
     addFiles(list);
   });
@@ -118,7 +118,7 @@ function startFiles() {
 function startKeys() {
   document.addEventListener('keydown', (e) => {
     if (document.querySelector('dialog[open]')) return;
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && currentView() === 'escrever') {
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && composing()) {
       e.preventDefault();
       submit();
     } else if (e.key === 'Escape') {
@@ -132,7 +132,7 @@ function startKeys() {
     await app.window.show();
     setTimeout(() => {
       if (!$('askslot').hidden) $('askin').focus();
-      else if (currentView() === 'escrever') $('form').querySelector('input:not([type=date]),textarea')?.focus();
+      else if (composing()) $('form').querySelector('input:not([type=date]),textarea')?.focus();
     }, 80);
   });
 }
@@ -148,7 +148,6 @@ async function start() {
   drawIcons();
   const [version, state, autostart] = await Promise.all([app.version().catch(() => ''), app.window.state(), app.autostart().catch(() => ({ available: false, on: false }))]);
   drawMax(state.max);
-  register('escrever', { enter: ({ template }) => { if (template) selectTemplate(template); } });
   startCompose();
   startDemands();
   startLibrary();

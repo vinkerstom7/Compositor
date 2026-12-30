@@ -46,11 +46,8 @@
 
     <section class="view compose" id="view-escrever" aria-label="Escrever">
       <div class="pills" id="tabs" role="tablist" aria-label="Modelo"></div>
-      <div class="columns">
-        <div class="left">
-          <header class="head"><div class="named"><h1 id="tplname"></h1><p id="tplabout"></p></div></header>
-          <form class="form" id="form" autocomplete="off"></form>
-        </div>
+      <div class="composer" id="home-escrever"><div class="columns" id="composer">
+        <form class="form" id="form" autocomplete="off"></form>
         <div class="out">
           <section class="discord" aria-label="Prévia">
             <header class="dhead"><button type="button" class="chan" id="chan" aria-haspopup="listbox" aria-expanded="false" title="Escolher o canal"></button><small class="found" id="found" hidden>aberto no Discord</small><button type="button" class="topic" id="topic" aria-haspopup="listbox" aria-expanded="false" title="Post novo ou resposta num tópico"></button><span class="space"></span><button type="button" class="link" id="rawundo" hidden>Voltar ao automático</button><button type="button" class="link" id="rawbtn">Editar texto</button></header>
@@ -61,35 +58,36 @@
           <div class="sendrow">
             <button type="button" class="btn main send" id="send"><span id="sendlabel">Enviar</span><kbd>Ctrl Enter</kbd></button>
             <button type="button" class="round" id="attach" title="Anexar arquivo. Também dá pra colar ou arrastar" aria-label="Anexar arquivo"></button>
-            <button type="button" class="round" id="copy" title="Copiar a mensagem" aria-label="Copiar a mensagem"></button>
             <button type="button" class="round" id="keep" title="Guardar como rascunho" aria-label="Guardar como rascunho"></button>
-            <button type="button" class="round" id="clear" title="Limpar os campos" aria-label="Limpar os campos"></button>
+            <button type="button" class="round" id="morepost" title="Copiar ou limpar" aria-label="Copiar ou limpar" aria-haspopup="menu" aria-expanded="false"></button>
             <input type="file" id="pickfile" multiple hidden>
           </div></div>
           <p class="hintline"><span id="hint" role="status"></span><span id="count"></span></p>
         </div>
-      </div>
+      </div></div>
     </section>
 
     <section class="view" id="view-demandas" aria-label="Demandas" hidden>
-      <header class="head"><div class="named"><h1>Demandas</h1><p id="dsub"></p></div><div class="pills" id="dseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="dfind" placeholder="Buscar demanda" aria-label="Buscar demanda"></label><button type="button" class="btn main" id="dnew" data-act="new">Nova demanda</button></header>
+      <header class="head"><div class="named"><h1>Demandas</h1><p id="dsub"></p></div><div class="pills" id="dseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="dfind" placeholder="Buscar demanda" aria-label="Buscar demanda"></label><button type="button" class="btn main" id="dnew" data-act="new">Nova demanda<i class="dot" id="dnewdot" title="Tem uma começada" hidden></i></button></header>
       <div class="split">
         <div class="side">
           <div class="rows" id="drows" role="listbox" aria-label="Demandas"></div>
-          <div id="dnone" class="nothing" hidden></div>
           <div id="dnote"></div>
         </div>
         <div class="detail" id="ddetail"></div>
+        <section class="detail flat" id="dnova" aria-label="Nova demanda" hidden>
+          <header class="fhead"><button type="button" class="round back" data-act="closenew" aria-label="Voltar pra lista"></button><h2>Nova demanda</h2><span class="space"></span><button type="button" class="round shut" data-act="closenew" title="Fechar" aria-label="Fechar"></button></header>
+          <div class="composer" id="home-demandas"></div>
+        </section>
       </div>
     </section>
 
     <section class="view" id="view-arquivos" aria-label="Arquivos" hidden>
-      <header class="head"><div class="named"><h1>Arquivos</h1><p id="fsub"></p></div><label class="find" id="ffindbox"><input type="text" id="ffind" placeholder="Nome, pessoa, addon, dentro do zip" aria-label="Buscar arquivo"></label></header>
+      <header class="head"><div class="named"><h1>Arquivos</h1></div><label class="find" id="ffindbox"><input type="text" id="ffind" placeholder="Nome, pessoa, addon, dentro do zip" aria-label="Buscar arquivo"></label></header>
       <div class="split" id="fsplit">
         <div class="side"><div class="rows" id="ffolders" role="listbox" aria-label="Pastas"></div><div id="fnote"></div></div>
         <div class="detail flat">
-          <header class="fhead"><button type="button" class="round back" id="fback" data-act="back" aria-label="Voltar pras pastas"></button><h2 id="ftitle"></h2><span id="fcount"></span><span class="space"></span><button type="button" class="link" id="fall" data-act="all" hidden></button><button type="button" class="link quietlink" id="fgroup" data-act="group" aria-haspopup="menu" title="Organizar a lista"></button><button type="button" class="round" id="frefresh" data-act="refresh" title="Procurar agora" aria-label="Procurar agora"></button></header>
-          <div class="pills" id="fseg" role="radiogroup" aria-label="Tipo"></div>
+          <header class="fhead"><button type="button" class="round back" id="fback" data-act="back" aria-label="Voltar pras pastas"></button><h2 id="ftitle"></h2><span class="space"></span><button type="button" class="btn small" id="fkind" data-act="kind" title="Mostrar só um tipo" aria-haspopup="listbox" aria-expanded="false"></button><button type="button" class="btn small" id="fgroup" data-act="group" title="Organizar a lista" aria-haspopup="listbox" aria-expanded="false"></button></header>
           <div class="frows" id="frows"></div>
           <div class="nothing" id="fnone" hidden></div>
         </div>
@@ -98,7 +96,7 @@
     </section>
 
     <section class="view" id="view-enviadas" aria-label="Enviadas" hidden>
-      <header class="head"><div class="named"><h1>Enviadas</h1><p>Tudo que saiu pelo app, pra editar, apagar ou usar de novo.</p></div><div class="pills" id="sseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="sfind" placeholder="Buscar mensagem" aria-label="Buscar mensagem"></label></header>
+      <header class="head"><div class="named"><h1>Enviadas</h1></div><div class="pills" id="sseg" role="radiogroup" aria-label="Mostrar"></div><label class="find"><input type="text" id="sfind" placeholder="Buscar mensagem" aria-label="Buscar mensagem"></label></header>
       <div class="split">
         <div class="side"><div class="rows" id="srows" role="listbox" aria-label="Mensagens"></div></div>
         <div class="detail flat" id="sdetail"></div>

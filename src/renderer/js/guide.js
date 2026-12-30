@@ -2,13 +2,13 @@ import { $, esc, prettyShortcut, store } from './base.js';
 import { mascot } from './brand.js';
 import { toast } from './ui.js';
 
-const SERIES = '1.7';
+const SERIES = '1.8';
 const NEWS = [
-  ['Aba Arquivos', 'Tudo que a equipe manda no Discord aparece aqui, separado por addon. Clica e abre direto na mensagem.'],
-  ['O que falta colocar', 'Marca o arquivo que já está no addon. O que ninguém marcou fica na pasta Falta colocar.'],
-  ['A busca olha dentro do zip', 'Acha por nome, pessoa, addon, tópico, data e pelo que tem dentro dos zips.'],
-  ['Arquivos na demanda', 'Cada demanda mostra o que foi mandado no tópico dela.'],
-  ['Tudo mais compacto', 'Barras, listas e botões menores, com mais coisa à vista sem rolar.']
+  ['Tudo separado por addon', 'Demandas, Arquivos e Enviadas vêm em grupos, com o que falta em cima e o que já foi recolhido.'],
+  ['O app lembra o addon', 'Se você está num addon em Demandas, Arquivos e Enviadas já abrem nele.'],
+  ['Nova demanda na própria tela', 'Addon, tarefa, quem faz e checklist. O resto fica em Mais opções.'],
+  ['Demanda mais limpa', 'O status é um botão só, e contexto, prazo, área e histórico ficam em Detalhes.'],
+  ['Ajustes em 5 partes', 'Bot e equipe, Notificações, Cor e janela, Claudinho e Sobre.']
 ];
 
 const STEPS = () => [

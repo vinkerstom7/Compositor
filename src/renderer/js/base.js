@@ -74,7 +74,7 @@ export function dueLabel(day) {
   const n = daysUntil(day);
   if (n === null) return '';
   if (n < -1) return `atrasada ${-n} dias`;
-  return { '-1': 'venceu ontem', 0: 'vence hoje', 1: 'vence amanhã' }[n] ?? (n < 7 ? `faltam ${n} dias` : dayShort(day));
+  return { '-1': 'venceu ontem', 0: 'vence hoje', 1: 'vence amanhã' }[n] ?? (n < 7 ? `vence em ${n} dias` : `até ${dayShort(day)}`);
 }
 
 export function ago(seconds) {
@@ -91,6 +91,8 @@ export const clockOf = (seconds) => {
   const d = new Date(seconds * 1000);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
+
+export const whenOf = (seconds) => (dayOf(new Date(seconds * 1000)) === today() ? clockOf(seconds) : ago(seconds));
 
 export const copy = (text) => app.copy(text).then(() => true, () => false);
 

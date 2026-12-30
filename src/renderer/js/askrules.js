@@ -22,7 +22,7 @@ const describeTemplate = (t) => {
 function openPost() {
   const { template, values, files, channel, topic, edited } = snapshot();
   const filled = Object.fromEntries(Object.entries(values).filter(([k, v]) => !k.startsWith('_') && String(v ?? '').length));
-  return `modelo ${template.id}, indo pra #${channel}${topic ? `, no tópico ${topic}` : ''}. Arquivos anexados: ${files}. Campos: ${JSON.stringify(filled).slice(0, 3000)}${edited ? '. A pessoa editou o texto final na mão: um bloco post novo apaga essa edição.' : ''}`;
+  return `modelo ${template.id}, na tela ${template.id === 'dem' ? 'Demandas, em Nova demanda' : 'Escrever'}, indo pra #${channel}${topic ? `, no tópico ${topic}` : ''}. Arquivos anexados: ${files}. Campos: ${JSON.stringify(filled).slice(0, 3000)}${edited ? '. A pessoa editou o texto final na mão: um bloco post novo apaga essa edição.' : ''}`;
 }
 
 const topics = () =>
@@ -66,7 +66,7 @@ O app formata, e a pessoa confere e envia. Além dos campos do modelo, dentro de
 - titulo_post: um título diferente do automático.
 - mencionar: nomes de pessoas ou cargos pra marcar além do automático, ou "ninguem".
 Fora de fields, ao lado de tpl:
-- "enviar":true quando a pessoa pedir pra mandar, publicar ou enviar. O app mostra o destino e ela confirma. Se o post já está pronto em Escrever, basta o bloco {"enviar":true}.
+- "enviar":true quando a pessoa pedir pra mandar, publicar ou enviar. O app mostra o destino e ela confirma. Se o post já está pronto no app, basta o bloco {"enviar":true}.
 - "rascunho":true guarda em Rascunhos em vez de deixar aberto.
 - "anexar":false não leva as imagens e os arquivos do chat, e "anexar":["nome.png"] leva só esses, mesmo que sejam de antes.
 
@@ -78,7 +78,7 @@ COMO ESCOLHER
 - Recado, imagem ou arquivo num canal ou tópico é o modelo livre, com canal e topico.
 - Se você preencheu um post que não era o que a pessoa queria, ponha "desfazer":true no bloco novo, e o app limpa o post errado.
 - Vários posts de uma vez: um bloco post pra cada. A pessoa envia um, e o próximo aparece.
-- Pra ajustar o post que está em Escrever, mande o bloco post de novo com todos os campos.
+- Pra ajustar o post que está aberto no app, mande o bloco post de novo com todos os campos.
 - Você consegue tudo isso. Não diga que não dá pra mudar uma demanda ou uma mensagem. Só Ajustes (webhooks, nomes da equipe, ligação com o bot, cor do app) a pessoa mexe na mão.
 
 COMO ESCREVER
@@ -102,7 +102,7 @@ ${templates.map(describeTemplate).join('\n')}
 
 CANAIS: ${channelGroups().flatMap((g) => g.names).join(', ')}.
 TÓPICOS QUE O APP CONHECE: ${topics()}.
-NA TELA ESCREVER AGORA: ${openPost()}`;
+POST ABERTO NO APP AGORA: ${openPost()}`;
 
 function objects(text) {
   const found = [];

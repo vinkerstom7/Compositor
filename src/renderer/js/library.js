@@ -4,23 +4,27 @@ import { sentSomething } from './compose.js';
 import { coreName } from './discord.js';
 import { demandsChanged } from './demandstore.js';
 import { onFileClick, onFileMenu, pickAddon, rowOf, thumbs, whereOf } from './filerows.js';
+import { arrive, lookAt } from './focus.js';
 import { icon } from './icons.js';
 import { KINDS, isOn, kindLabel, library, libraryChanged, loadLibrary, loadTalk, markUsed, matches, searchNow, setAddon, setPlaceAddon, shelfState, startVisit, talkFiles, turnLibrary, wordsOf } from './librarystore.js';
 import { currentView, go, register } from './nav.js';
 import { team } from './team.js';
-import { empty, fail, menu, patch, put, segment, toast } from './ui.js';
+import { empty, fail, foldButton, menu, patch, picker, put, toast } from './ui.js';
 
 const ALL = 'tudo';
 const WAITING = 'falta';
 const LOOSE = 'sem';
 const TALK = 'conversa';
-const GROUPS = { data: 'Por data', tipo: 'Por tipo', lugar: 'Por tópico', pessoa: 'Por pessoa' };
+const ORDERS = { addon: 'Por addon', data: 'Por data', tipo: 'Por tipo', lugar: 'Por tópico', pessoa: 'Por pessoa' };
+const NOT_IN = 'Falta colocar no addon';
+const NO_ADDON = 'Sem addon';
 const MONTH = new Intl.DateTimeFormat('pt-BR', { month: 'long' });
 const AFTER_SEND = 1500;
 
-let folder = store.get('arqpasta', ALL);
+let folder = store.get('arqpasta', '');
 let kind = ALL;
-let grouping = store.get('arqordem', 'data');
+const orders = { [WAITING]: 'addon', [ALL]: 'data', um: 'data', ...store.get('arqordens', {}) };
+let showUsed = null;
 let search = '';
 let isFresh = () => false;
 let shown = [];
@@ -40,6 +44,7 @@ function periodOf({ day }) {
 }
 
 const groupers = {
+  addon: (e) => e.addon || NO_ADDON,
   data: periodOf,
   tipo: (e) => kindLabel(e.kind),
   lugar: (e) => whereOf(e.place) || 'Outro lugar',
@@ -50,7 +55,7 @@ function foldersOf(files) {
   const addons = new Map();
   for (const e of files) {
     const id = e.addon ? coreName(e.addon) : LOOSE;
-    const f = addons.get(id) ?? { id, label: e.addon || 'Sem addon', icon: e.addon ? 'folder' : 'folderx', count: 0, waiting: 0, at: 0 };
+    const f = addons.get(id) ?? { id, label: e.addon || NO_ADDON, icon: e.addon ? 'folder' : 'folderx', count: 0, waiting: 0, at: 0 };
     f.count++;
     f.waiting += e.waiting ? 1 : 0;
     f.at = Math.max(f.at, e.at);
@@ -58,21 +63,27 @@ function foldersOf(files) {
   }
   const waiting = files.filter((e) => e.waiting).length;
   return [
-    { id: ALL, label: 'Tudo', icon: 'layers', count: files.length },
     { id: WAITING, label: 'Falta colocar', icon: 'inbox', count: waiting, loud: waiting > 0 },
+    { id: ALL, label: 'Tudo', icon: 'layers', count: files.length },
     ...[...addons.values()].sort((a, b) => (a.id === LOOSE) - (b.id === LOOSE) || b.at - a.at)
   ];
 }
 
-const inFolder = (e) => folder === ALL || (folder === WAITING ? e.waiting : (e.addon ? coreName(e.addon) : LOOSE) === folder);
+const folderOf = (e) => (e.addon ? coreName(e.addon) : LOOSE);
+const inFolder = (e) => folder === ALL || (folder === WAITING ? e.waiting : folderOf(e) === folder);
+const scope = () => ([ALL, WAITING].includes(folder) ? folder : 'um');
 
-const folderRow = (f) =>
-  `<button type="button" class="row folder" role="option" aria-selected="${f.id === folder}" data-folder="${esc(f.id)}"><span class="kind">${icon(f.icon, 15)}</span><span class="rowtext"><b>${esc(f.label)}</b></span><span class="rowend">${f.waiting ? `<em class="waits" title="${plural(f.waiting, 'falta', 'faltam')} colocar no addon">${f.waiting}</em>` : ''}<small${f.loud ? ' class="loud"' : ''}>${f.count || ''}</small></span></button>`;
+function folderRow(f) {
+  const count = f.loud || f.id === LOOSE || search ? f.count : 0;
+  const waits = f.id === LOOSE ? 0 : f.waiting;
+  return `<button type="button" class="row folder" role="option" aria-selected="${f.id === folder}" data-folder="${esc(f.id)}"><span class="kind">${icon(f.icon, 15)}</span><span class="rowtext"><b>${esc(f.label)}</b></span><span class="rowend">${waits ? `<em class="waits" title="${plural(waits, 'falta', 'faltam')} colocar no addon">${waits}</em>` : ''}${count ? `<small${f.loud ? ' class="loud"' : ''}>${count}</small>` : ''}</span></button>`;
+}
 
 function drawFolders(files) {
   const all = foldersOf(files);
-  if (!all.some((f) => f.id === folder)) folder = search ? folder : ALL;
-  patch($('ffolders'), all.flatMap((f, i) => [...(i === 2 ? [{ key: 'addons', html: '<div class="group">Addons</div>' }] : []), { key: `f${f.id}`, html: folderRow(f) }]));
+  if (!folder && !files.length) return all[1];
+  if (!folder || (!search && !all.some((f) => f.id === folder))) folder = all[0].count ? WAITING : ALL;
+  patch($('ffolders'), all.flatMap((f, i) => [...(i === 2 ? [{ key: ':addons', html: '<div class="group">Addons</div>' }] : []), { key: f.id, html: folderRow(f) }]));
   return all.find((f) => f.id === folder);
 }
 
@@ -82,32 +93,43 @@ function drawNote() {
   put($('fnote'), note);
 }
 
-function drawPills(files) {
+function kindsOf(files) {
   const counts = Map.groupBy(files, (e) => e.kind);
   const talk = folder === ALL && !search ? shelfState().conversa : 0;
-  const options = [
-    { id: ALL, label: 'Tudo', count: files.length },
-    ...KINDS.filter((k) => counts.has(k.id) || k.id === kind).map((k) => ({ id: k.id, label: k.label, count: counts.get(k.id)?.length })),
-    ...(talk || kind === TALK ? [{ id: TALK, label: 'Do chat', count: talk }] : [])
+  return [
+    { id: ALL, label: 'Todos os tipos', icon: 'layers', hint: files.length },
+    ...KINDS.filter((k) => counts.has(k.id) || k.id === kind).map((k) => ({ id: k.id, label: k.label, icon: k.icon, hint: counts.get(k.id)?.length ?? 0 })),
+    ...(talk || kind === TALK ? [{ id: TALK, label: 'Do chat', icon: 'chat', hint: talk }] : [])
   ];
-  if (!options.some((o) => o.id === kind)) kind = ALL;
-  put($('fseg'), segment('arquivos', options, kind));
 }
 
-function groupHead(name, entries, by) {
-  const place = by === 'lugar' && folder === LOOSE ? entries[0].place : null;
-  return `<div class="group">${esc(name)}${place ? `<button type="button" class="link" data-place="${esc(place.id)}">De qual addon é?</button>` : ''}</div>`;
+const orderNow = () => (folder === LOOSE ? 'lugar' : kind === TALK ? 'data' : orders[scope()]);
+const markable = (name) => folder === WAITING || name === NOT_IN;
+
+function groupHead(name, entries) {
+  const { place } = entries[0];
+  const act = folder === LOOSE ? `data-place="${esc(place.id)}">De qual addon é?` : markable(name) && entries.length > 1 ? `data-all="${esc(name)}">Marcar todos` : '';
+  return `<div class="group">${esc(name)}${act ? `<button type="button" class="link" ${act}</button>` : ''}</div>`;
+}
+
+function groupsOf(files) {
+  const by = orderNow();
+  const smart = scope() === 'um' && by === 'data';
+  const groups = Map.groupBy(files, smart ? (e) => (e.waiting ? NOT_IN : kindLabel(e.kind)) : groupers[by]);
+  const names = smart || by === 'tipo' ? [NOT_IN, ...KINDS.map((k) => k.label)].filter((name) => groups.has(name)) : [...groups.keys()].sort((a, b) => (a === NO_ADDON) - (b === NO_ADDON));
+  return names.map((name) => ({ name, entries: groups.get(name) }));
 }
 
 function rowsOf(files, words) {
-  const by = folder === LOOSE ? 'lugar' : kind === TALK ? 'data' : grouping;
-  const groups = Map.groupBy(files, groupers[by]);
-  const order = by === 'tipo' ? KINDS.map((k) => k.label).filter((l) => groups.has(l)) : [...groups.keys()];
-  const addon = [ALL, WAITING].includes(folder);
-  return order.flatMap((name) => [
-    { key: `g${name}`, html: groupHead(name, groups.get(name), by) },
-    ...groups.get(name).map((e) => ({ key: e.id, html: rowOf(e, { words, fresh: isFresh(e), addon, spot: by !== 'lugar' }) }))
-  ]);
+  const by = orderNow();
+  const row = (e) => ({ key: e.id, html: rowOf(e, { words, fresh: isFresh(e), addon: scope() !== 'um' && by !== 'addon', spot: by !== 'lugar' }) });
+  const used = files.filter((e) => e.used);
+  const left = files.filter((e) => !e.used);
+  const open = showUsed ?? (!!search || !left.length);
+  return [
+    ...groupsOf(left).flatMap(({ name, entries }) => [{ key: `:${name}`, html: groupHead(name, entries) }, ...entries.map(row)]),
+    ...(used.length ? [{ key: ':used', html: foldButton('used', open, 'Já no addon', used.length) }, ...(open ? used.map(row) : [])] : [])
+  ];
 }
 
 function nothing(files) {
@@ -118,14 +140,12 @@ function nothing(files) {
   return empty({ title: 'Nenhum arquivo ainda', text: 'Quando alguém mandar um arquivo no Discord, ele aparece aqui em até um minuto.' });
 }
 
-function drawHead(f, files) {
-  const waiting = files.filter((e) => e.waiting);
-  $('ftitle').textContent = kind === TALK ? 'Do chat' : (f?.label ?? 'Tudo');
-  $('fcount').textContent = kind === TALK ? 'Imagens e vídeos mandados em conversa' : [plural(files.length, 'item', 'itens'), folder !== WAITING && waiting.length ? `${waiting.length} pra colocar` : ''].filter(Boolean).join(', ');
-  $('fall').hidden = waiting.length < 2 || kind === TALK || folder === ALL;
-  $('fall').textContent = `Marcar ${waiting.length === files.length ? 'todos' : `os ${waiting.length}`}`;
+function drawHead(f, kinds) {
+  $('ftitle').textContent = f?.label ?? $('ftitle').textContent;
+  put($('fkind'), `${esc(kinds.find((k) => k.id === kind).label)}${icon('down', 12)}`);
+  $('fkind').classList.toggle('on', kind !== ALL);
+  put($('fgroup'), `${ORDERS[orderNow()]}${icon('down', 12)}`);
   $('fgroup').hidden = folder === LOOSE || kind === TALK;
-  $('fgroup').querySelector('span').textContent = GROUPS[grouping];
 }
 
 function gate() {
@@ -139,16 +159,16 @@ function draw() {
   $('fgate').hidden = !closed;
   put($('fgate'), closed);
   for (const id of ['fsplit', 'ffindbox']) $(id).hidden = !!closed;
-  $('fsub').textContent = 'Tudo que a equipe mandou no Discord. Clica e vai direto pra mensagem.';
   if (closed) return;
   const words = wordsOf(search);
   const files = library().filter((e) => matches(e, words));
   const f = drawFolders(files);
   const here = files.filter(inFolder);
-  drawPills(here);
+  const kinds = kindsOf(here);
+  if (!kinds.some((k) => k.id === kind)) kind = ALL;
   drawNote();
   shown = kind === TALK ? talkFiles() : here.filter((e) => kind === ALL || e.kind === kind);
-  drawHead(f, shown);
+  drawHead(f, kinds);
   patch($('frows'), rowsOf(shown, words));
   $('frows').hidden = !shown.length;
   $('fnone').hidden = !!shown.length;
@@ -162,7 +182,10 @@ const find = (id) => shown.find((e) => e.id === id);
 function pickFolder(id) {
   folder = id;
   kind = ALL;
+  showUsed = null;
   store.set('arqpasta', folder);
+  const hit = library().find((e) => e.addon && folderOf(e) === id);
+  if (hit) lookAt(hit.addon, 'arquivos');
   $('view-arquivos').classList.add('open');
   draw();
   $('frows').scrollTop = 0;
@@ -188,18 +211,17 @@ async function turnOn(button) {
   draw();
 }
 
-async function markAll() {
-  const waiting = shown.filter((e) => e.waiting);
+async function markAll(name) {
+  const waiting = groupsOf(shown.filter((e) => !e.used)).find((g) => g.name === name)?.entries.filter((e) => e.waiting) ?? [];
   const ids = waiting.flatMap((e) => e.ids);
   const res = await markUsed(ids, true);
   if (!res.ok) return fail(res.error);
   toast(`${plural(waiting.length, 'arquivo marcado', 'arquivos marcados')} como no addon.`, { ms: 8000, actions: [{ label: 'Desfazer', run: async () => { const back = await markUsed(ids, false); if (!back.ok) fail(back.error); } }] });
 }
 
-async function refresh(button) {
-  button.disabled = true;
+async function refresh() {
+  toast('Procurando...', { ms: 0 });
   const res = await searchNow();
-  button.disabled = false;
   if (!res.ok) return fail(why(res));
   toast('Lista em dia com o Discord.', { ms: 2500 });
 }
@@ -209,10 +231,21 @@ const actions = {
   on: turnOn,
   everywhere: () => pickFolder(ALL),
   back: () => $('view-arquivos').classList.remove('open'),
-  all: markAll,
-  refresh,
-  group: (anchor) => menu(anchor, Object.entries(GROUPS).map(([id, label]) => ({ label, icon: id === grouping ? 'check' : 'sort', run: () => { grouping = id; store.set('arqordem', id); draw(); } })))
+  used: () => { showUsed = !(showUsed ?? (!!search || shown.every((e) => e.used))); draw(); $('frows').querySelector('.fold').focus(); },
+  kind: (anchor) => picker(anchor, { items: kindsOf(library().filter((e) => matches(e, wordsOf(search)) && inFolder(e))).map((k) => ({ ...k, on: k.id === kind })), width: 210, onPick: (k) => pickKind(k.id) }),
+  group: (anchor) =>
+    menu(anchor, [
+      ...Object.entries(ORDERS).filter(([id]) => id !== 'addon' || scope() !== 'um').map(([id, label]) => ({ label, icon: 'sort', on: id === orderNow(), run: () => setOrder(id) })),
+      {},
+      { label: 'Procurar arquivo novo agora', icon: 'refresh', run: refresh }
+    ])
 };
+
+function setOrder(id) {
+  orders[scope()] = id;
+  store.set('arqordens', orders);
+  draw();
+}
 
 function pickPlace(anchor) {
   const here = shown.filter((e) => e.place.id === anchor.dataset.place);
@@ -230,8 +263,6 @@ function pickPlace(anchor) {
 
 export function startLibrary() {
   const view = $('view-arquivos');
-  $('fgroup').innerHTML = `${icon('sort', 14)}<span></span>`;
-  $('frefresh').innerHTML = icon('refresh', 14);
   $('fback').innerHTML = icon('back');
   paintThumbs = thumbs($('frows'));
   view.addEventListener('click', (e) => {
@@ -239,8 +270,8 @@ export function startLibrary() {
     if (act) return actions[act.dataset.act]?.(act);
     const pick = e.target.closest('[data-folder]');
     if (pick) return pickFolder(pick.dataset.folder);
-    const seg = e.target.closest('[data-seg]');
-    if (seg) return pickKind(seg.dataset.id);
+    const all = e.target.closest('[data-all]');
+    if (all) return markAll(all.dataset.all);
     const place = e.target.closest('[data-place]');
     if (place) return pickPlace(place);
     onFileClick(e, find, draw);
@@ -263,11 +294,16 @@ export function startLibrary() {
   sentSomething.on(() => setTimeout(loadLibrary, AFTER_SEND));
   register('arquivos', {
     enter: ({ find: text } = {}, same) => {
+      const addon = arrive('arquivos');
       if (text !== undefined) {
         search = text;
         $('ffind').value = text;
         folder = ALL;
         kind = ALL;
+      } else if (addon && library().some((e) => folderOf(e) === coreName(addon))) {
+        folder = coreName(addon);
+        kind = ALL;
+        showUsed = null;
       }
       if (!same) isFresh = startVisit();
       draw();

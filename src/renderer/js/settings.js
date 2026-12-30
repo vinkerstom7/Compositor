@@ -11,12 +11,16 @@ import { currentView, register } from './nav.js';
 import { MAX_PEOPLE, allRoles, getIds, getRoles, getServer, idOf, mergeTeam, people, savePeople, sign, signature, validName } from './team.js';
 import { isFixing, setFixing } from './text.js';
 import { THEMES, currentTheme, setTheme } from './theme.js';
-import { fail, segment, toast } from './ui.js';
+import { fail, foldMark, segment, toast } from './ui.js';
 
 const encode = (text) => btoa(String.fromCharCode(...new TextEncoder().encode(text)));
 const decode = (text) => new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)));
 
-let section = store.get('ajuste', 'bot');
+const MOVED = { bot: 'equipe', canais: 'equipe', janela: 'cor', escrita: 'ia' };
+const homeOf = (id) => MOVED[id] ?? id;
+
+let section = homeOf(store.get('ajuste', 'equipe'));
+let hooksOpen = null;
 let rows = [];
 let pairing = null;
 let auto = { available: false, on: false };
@@ -32,9 +36,8 @@ const channelList = () => [...TEAM_CHANNELS, ...Object.keys(hooks).filter((n) =>
 const botView = () => {
   if (bot.linked)
     return `<p class="lead">${bot.online ? `Conectado${bot.person ? ` como <b>${esc(bot.person.nome)}</b>` : ''}${getServer() ? ` no servidor ${esc(getServer().nome)}` : ''}.` : 'Conectado, mas o bot não está respondendo agora. O app manda pelos webhooks até ele voltar.'}</p>
-      <ul class="plainlist"><li>As demandas são as mesmas pra equipe toda.</li><li>Os checks viram botão no Discord.</li><li>O app lê os canais, os cargos e as tags do servidor.</li></ul>
       ${toggle('library', 'Achar os arquivos do Discord', shelfState().ligado, 'O bot lê as mensagens do servidor e anota onde está cada arquivo, pra aba Arquivos. Vale pra equipe toda.')}
-      <button type="button" class="btn" data-act="leave">Desconectar este PC</button>`;
+      <button type="button" class="link" data-act="leave">Desconectar este PC</button>`;
   if (pairing?.code)
     return `<p class="lead">No servidor da equipe, em qualquer canal, digita <b>/conectar</b> e cola este código:</p>
       <div class="code"><output>${esc(pairing.code)}</output><button type="button" class="btn" data-act="copycode">Copiar</button></div>
@@ -47,17 +50,19 @@ const botView = () => {
 };
 
 const teamView = () => `
+  <div class="setpart" id="botpart">${botView()}</div>
+  <h3>Você</h3>
   <div class="field"><label for="who">Assinar como</label><input id="who" type="text" maxlength="32" autocomplete="off" value="${esc(signature())}" placeholder="Seu nome"><small>Aparece junto do nome Gambiarra e nos checks que você marca.</small></div>
   <h3>Pessoas da equipe</h3>
   <p class="quiet">O ID do Discord faz a menção funcionar de verdade. Pra pegar: Configurações do Discord, Avançado, liga o Modo desenvolvedor. Depois clica na pessoa com o botão direito e em Copiar ID do usuário.</p>
   <div class="people">${rows.map((r, i) => `<div class="personrow"><input data-row="${i}" data-col="name" value="${esc(r.name)}" placeholder="Nome" maxlength="24" aria-label="Nome"><input data-row="${i}" data-col="id" value="${esc(r.id)}" placeholder="ID do Discord" inputmode="numeric" maxlength="25" aria-label="ID do Discord de ${esc(r.name || 'pessoa nova')}"><button type="button" class="round" data-act="droprow" data-i="${i}" aria-label="Tirar ${esc(r.name || 'linha')}">${icon('trash', 14)}</button></div>`).join('')}</div>
   ${rows.length < MAX_PEOPLE ? `<button type="button" class="link" data-act="addrow">${icon('plus', 13)}Adicionar pessoa</button>` : ''}
   <p class="problem" id="teamnote"></p>
-  <h3>Cargos</h3>
-  <p class="quiet">${allRoles().length ? esc(allRoles().map((r) => `@${r.name}`).join(', ')) : 'Nenhum ainda. Eles chegam pelo bot ou pelo código de configuração, em Canais.'}</p>`;
+  <p class="quiet">Cargos: ${allRoles().length ? esc(allRoles().map((r) => `@${r.name}`).join(', ')) : 'nenhum ainda. Eles chegam pelo bot ou pelo código de configuração.'}</p>
+  <details class="folded ruled" id="hooksbox"${(hooksOpen ?? !bot.linked) ? ' open' : ''}><summary class="fold">${foldMark('Canais e webhooks', bot.linked ? 'reserva, pra quando o bot estiver fora do ar' : connected() ? plural(connected(), 'conectado', 'conectados') : 'nenhum conectado')}</summary><div class="setpart">${channelsView()}</div></details>`;
 
 const channelsView = () => `
-  <p class="lead">${bot.linked ? 'O bot já envia em todos os canais. Os webhooks ficam de reserva, pra quando ele estiver fora do ar.' : 'Nos canais conectados o Gambiarra envia sozinho. Nos outros ele copia e cola.'}</p>
+  <p class="quiet">${bot.linked ? 'O bot já envia em todos os canais. Isso só entra em ação quando ele estiver fora do ar.' : 'Nos canais conectados o Gambiarra envia sozinho. Nos outros ele copia e cola.'}</p>
   <div class="hooks">${channelList()
     .map((name) =>
       hooks[name]
@@ -125,30 +130,31 @@ const aboutView = () => `
   <div class="inline"><button type="button" class="btn" data-act="update">Procurar atualização</button><button type="button" class="btn" data-act="news">O que mudou</button><button type="button" class="btn" data-act="guide">Como usar</button></div>`;
 
 const SECTIONS = [
-  { id: 'bot', label: 'Bot do Discord', icon: 'bot', view: botView, state: () => (bot.linked ? (bot.online ? 'Conectado' : 'Fora do ar') : 'Não conectado') },
-  { id: 'equipe', label: 'Você e a equipe', icon: 'people', view: teamView, state: () => signature() || 'Sem nome' },
-  { id: 'canais', label: 'Canais', icon: 'hash', view: channelsView, state: () => (connected() ? plural(connected(), 'webhook', 'webhooks') : 'Nenhum webhook') },
-  { id: 'avisos', label: 'Notificações', icon: 'bell', view: noticesView, state: () => ({ tudo: 'Avisa tudo', meu: 'Só o que é meu', nada: 'Sem aviso' })[choice().nivel] },
-  { id: 'cor', label: 'Cor', icon: 'look', view: lookView, state: () => THEMES.find((t) => t.id === currentTheme().id)?.label ?? 'Sua cor' },
-  { id: 'janela', label: 'Janela e atalho', icon: 'window', view: windowView, state: () => prettyShortcut(store.get('atalho', 'Control+Shift+Space')) },
-  { id: 'escrita', label: 'Escrita', icon: 'text', view: writingView, state: () => (isFixing() ? 'Correção ligada' : 'Correção desligada') },
-  { id: 'ia', label: 'Chat de IA', icon: 'chat', view: aiView, state: () => (ai.found ? ai.nick : 'Não encontrado') },
-  { id: 'sobre', label: 'Sobre', icon: 'about', view: aboutView, state: () => (version ? `Versão ${version}` : '') }
+  { id: 'equipe', label: () => 'Bot e equipe', icon: 'people', view: teamView, state: () => (bot.linked ? (bot.online ? 'Conectado' : 'Fora do ar') : 'Não conectado') },
+  { id: 'avisos', label: () => 'Notificações', icon: 'bell', view: noticesView, state: () => ({ tudo: 'Avisa tudo', meu: 'Só o que é meu', nada: 'Sem aviso' })[choice().nivel] },
+  { id: 'cor', label: () => 'Cor e janela', icon: 'look', view: () => `${lookView()}<h3>Janela</h3>${windowView()}`, state: () => THEMES.find((t) => t.id === currentTheme().id)?.label ?? 'Sua cor' },
+  { id: 'ia', label: () => ai.nick, icon: 'chat', view: () => `${aiView()}<h3>Escrita</h3>${writingView()}`, state: () => (ai.found ? 'Ligado' : 'Não encontrado') },
+  { id: 'sobre', label: () => 'Sobre', icon: 'about', view: aboutView, state: () => (version ? `Versão ${version}` : '') }
 ];
 
 const readRows = () => people.map((name) => ({ name, id: idOf(name) }));
 
 function drawMenu() {
-  $('sections').innerHTML = SECTIONS.map((s) => `<button type="button" class="row" role="option" aria-selected="${s.id === section}" data-section="${s.id}"><span class="kind">${icon(s.icon, 15)}</span><span class="rowtext"><b>${s.label}</b><small>${esc(s.state())}</small></span></button>`).join('');
+  $('sections').innerHTML = SECTIONS.map((s) => `<button type="button" class="row" role="option" aria-selected="${s.id === section}" data-section="${s.id}"><span class="kind">${icon(s.icon, 15)}</span><span class="rowtext"><b>${esc(s.label())}</b><small>${esc(s.state())}</small></span></button>`).join('');
 }
 
 function draw() {
   drawMenu();
   const s = SECTIONS.find((x) => x.id === section) ?? SECTIONS[0];
-  $('setting').innerHTML = `<header class="dtop"><button type="button" class="round back" data-act="back" aria-label="Voltar">${icon('back')}</button><h2>${s.label}</h2></header>${s.view()}`;
+  $('setting').innerHTML = `<header class="dtop"><button type="button" class="round back" data-act="back" aria-label="Voltar">${icon('back')}</button><h2>${esc(s.label())}</h2></header>${s.view()}`;
 }
 
-const visible = (id) => currentView() === 'ajustes' && section === id;
+function drawBot() {
+  drawMenu();
+  if ($('botpart')) $('botpart').innerHTML = botView();
+}
+
+const visible = (id) => currentView() === 'ajustes' && section === homeOf(id);
 
 async function loadMural() {
   if (!bot.linked) return;
@@ -169,17 +175,17 @@ async function changeMural(canal) {
 
 async function startPair() {
   pairing = {};
-  draw();
+  drawBot();
   const res = await pair();
   if (!res.ok) {
     const state = res.offline ? await health() : { live: true };
     pairing = { error: !state.live ? 'O bot não está no ar agora. Tenta de novo daqui a pouco.' : why(res) };
-    if (visible('bot')) draw();
+    if (visible('bot')) drawBot();
     return;
   }
   const mine = { code: res.code, expires: res.expires };
   pairing = mine;
-  if (visible('bot')) draw();
+  if (visible('bot')) drawBot();
   while (pairing === mine) {
     const left = Math.max(0, mine.expires - Math.floor(Date.now() / 1000));
     if ($('pairleft')) $('pairleft').textContent = left ? `Esperando você no Discord. Vale por mais ${left >= 60 ? plural(Math.ceil(left / 60), 'minuto', 'minutos') : `${left} s`}.` : '';
@@ -196,7 +202,7 @@ async function startPair() {
     }
     if (now.state === 'expirou') {
       pairing = { error: 'O código venceu. Gera outro.' };
-      if (visible('bot')) draw();
+      if (visible('bot')) drawBot();
       return;
     }
   }
@@ -295,7 +301,7 @@ const actions = {
   back: () => $('view-ajustes').classList.remove('open'),
   pair: startPair,
   copycode: async () => toast((await copy(pairing.code)) ? 'Código copiado.' : 'Não deu pra copiar.', { ms: 2500 }),
-  stoppair: () => { pairing = null; cancelPair(); draw(); },
+  stoppair: () => { pairing = null; cancelPair(); drawBot(); },
   leave: async () => { await leave(); redraw(); draw(); toast('Este PC saiu do bot.'); },
   addrow: () => { rows.push({ name: '', id: '' }); draw(); $('setting').querySelector('.personrow:last-child input')?.focus(); },
   droprow: (b) => { rows.splice(Number(b.dataset.i), 1); saveRows(); draw(); },
@@ -325,7 +331,7 @@ const actions = {
     else if (res.rejected || !found) fail('Esse arquivo não serve. Escolhe o claude.exe do Claude Code ou o codex.exe.');
     else toast(`Conectado pelo ${ai.name}.`);
   },
-  tobot: () => { section = 'bot'; draw(); },
+  tobot: () => { section = 'equipe'; draw(); },
   system: () => app.notice.system(),
   remural: () => changeMural(mural.canal),
   testnotice: async () => ((await testNotice().catch(() => false)) ? toast('Mandei um aviso. Se não apareceu, o Windows está segurando: confere em Configurações do Windows.', { ms: 9000 }) : fail('Este computador não deixa o app mostrar aviso.')),
@@ -343,7 +349,7 @@ const toggles = {
     const res = await turnLibrary(on);
     if (!res.ok) fail(why(res));
     else toast(on ? 'O bot está procurando os arquivos. Eles aparecem em Arquivos.' : 'O bot parou de ler as mensagens. A lista volta se alguém ligar de novo.');
-    if (visible('bot')) draw();
+    if (visible('bot')) drawBot();
   },
   som: (on) => choose({ som: on })
 };
@@ -362,6 +368,7 @@ export function startSettings(info) {
   rows = readRows();
   const view = $('view-ajustes');
   view.addEventListener('click', (e) => {
+    if (e.target.closest('#hooksbox>summary')) hooksOpen = !$('hooksbox').open;
     const act = e.target.closest('[data-act]');
     if (act) return actions[act.dataset.act]?.(act);
     const pick = e.target.closest('[data-section]');
@@ -423,19 +430,23 @@ export function startSettings(info) {
     $('setting').querySelector(`[data-hook="${CSS.escape(name)}"]`)?.focus();
   });
   view.addEventListener('keydown', (e) => { if (e.target.id === 'keys') catchKeys(e); });
-  botState.on(() => { if (currentView() === 'ajustes') (section === 'bot' ? draw : drawMenu)(); });
+  botState.on(() => { if (currentView() === 'ajustes') (section === 'equipe' ? drawBot : drawMenu)(); });
   libraryChanged.on(() => {
     const box = visible('bot') && $('setting').querySelector('[data-toggle=library]');
     if (box) box.checked = shelfState().ligado;
   });
   register('ajustes', {
     enter: ({ section: want }) => {
-      if (want) section = want;
+      if (want) section = homeOf(want);
+      if (want === 'canais') hooksOpen = true;
       rows = readRows();
-      if (section === 'equipe' && want && !rows.length) rows.push({ name: '', id: '' });
+      if (want === 'equipe' && !rows.length) rows.push({ name: '', id: '' });
       if (section === 'avisos') loadMural();
       draw();
       view.classList.toggle('open', !!want);
+      $('setting').scrollTop = 0;
+      const spot = { equipe: '.people', canais: '#hooksbox', janela: '#keys' }[want];
+      if (spot) $('setting').querySelector(spot).scrollIntoView({ block: 'nearest' });
     }
   });
 }

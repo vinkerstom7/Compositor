@@ -43,6 +43,7 @@ function changed() {
 }
 
 export const shelfState = () => shelf;
+export const placeAddon = (id) => shelf.lugares[id]?.addon ?? '';
 export const isOn = () => bot.linked && shelf.ligado;
 export const kindLabel = (id) => kindBy.get(id).label;
 export const goesIn = (e) => !!kindBy.get(e.kind).goesIn;
@@ -80,12 +81,13 @@ function placeOf(id, demand, addon) {
   return { id, channel: channels.find((c) => c.id === saved.pai)?.nome ?? '', topic: demand?.tarefa || short };
 }
 
+export function addonsIn(text, names) {
+  const core = coreName(text);
+  return [...names.keys()].filter((name) => name.length >= MIN_NAME && core.includes(name)).sort((a, b) => b.length - a.length);
+}
+
 function entryOf(f, demands, names) {
-  const guess = (text) => {
-    const core = coreName(text);
-    const hit = [...names.keys()].filter((name) => name.length >= MIN_NAME && core.includes(name)).sort((a, b) => b.length - a.length)[0];
-    return hit ? names.get(hit) : '';
-  };
+  const guess = (text) => names.get(addonsIn(text, names)[0]) ?? '';
   const demand = demands.get(f.lugar);
   const saved = shelf.lugares[f.lugar];
   const chosen = f.addon ?? saved?.addon ?? null;

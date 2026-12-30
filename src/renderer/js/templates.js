@@ -76,9 +76,7 @@ export const templates = [
     fields: [{ key: 'texto', label: 'Mensagem', type: 'text', wide: true, big: true, required: true, hint: 'Escreve normal. Linha começando com - vira lista e **texto** fica em negrito.' }],
     title: () => '',
     body: (v) => (v.texto || '').trim(),
-    roles: (_v, ctx) => (ctx.channel === 'avisos' ? ['Avisos'] : []),
-    tips: ['Começa pelo assunto, em uma frase.', 'Marca com @ quem precisa ver.'],
-    example: () => ({ texto: 'Subi a textura nova da espada.\n- Falta o brilho no fio\n- @alguém confere o tamanho' })
+    roles: (_v, ctx) => (ctx.channel === 'avisos' ? ['Avisos'] : [])
   },
   {
     id: 'daily',
@@ -101,14 +99,7 @@ export const templates = [
         .filter(Boolean);
       if (!blocks.length && !v.assunto) return '';
       return [v.assunto ? `## Daily ${v.assunto} ${dayMid(v.data)}` : '', 'Planejamento atual:', ...blocks].filter(Boolean).join('\n\n');
-    },
-    tips: ['Uma daily por dia, no fim do dia.', 'Cada linha começa com o verbo: Fiz, Ajustei, Testei, Travado em.'],
-    example: () => ({
-      assunto: 'Organização do Servidor',
-      data: today(),
-      ...(people[0] ? { [`fr_${people[0]}`]: 'Organização', [`it_${people[0]}`]: 'Organizei o servidor em 5 categorias\nMontei o documento de padrões' } : {}),
-      ...(people[1] ? { [`fr_${people[1]}`]: 'Build', [`it_${people[1]}`]: 'Comecei a arena do boss' } : {})
-    })
+    }
   },
   {
     id: 'ideias',
@@ -125,9 +116,7 @@ export const templates = [
     title: (v) => v.nome,
     tags: () => ['nova'],
     body: (v) => stack([line('Ideia', v.ideia), line('Por que vende', v.vende), v.ideia ? line('Tamanho', v.tamanho) : '', section('Referências:', linesOf(v.refs))]),
-    roles: (_v, ctx) => (ctx.reply ? [] : ['Ideias']),
-    tips: ['Nome curto e provisório: dá pra mudar depois.', 'Conta o que o jogador faz, em uma frase.'],
-    example: () => ({ nome: 'Dungeons e Bosses', tamanho: 'grande', ideia: 'Masmorras com um boss no fim de cada uma.', vende: 'Aventura com boss é o que mais chama atenção no Marketplace.' })
+    roles: (_v, ctx) => (ctx.reply ? [] : ['Ideias'])
   },
   {
     id: 'gd',
@@ -162,9 +151,7 @@ export const templates = [
         line('Prazo', dayShort(v.prazo)),
         line('Equipe-alvo', v.alvo)
       ]);
-    },
-    tips: ['Só pra ideia já aprovada.', 'Conteúdo separado por tipo, um item por linha.'],
-    example: () => ({ addon: 'DungeonsBosses', resumo: 'Masmorras de 3 andares com um boss no fim.', mobs: 'Fire Golem\nEsqueleto arqueiro', mec: 'Chave que abre a sala do boss' })
+    }
   },
   {
     id: 'dem',
@@ -175,10 +162,10 @@ export const templates = [
       { key: 'addon', label: 'Addon', required: true, known: 'addon', hint: 'Dragons Add-On' },
       { key: 'tarefa', label: 'Tarefa', required: true, hint: 'Modelar Fire Golem' },
       { key: 'responsaveis', label: 'Quem vai fazer', type: 'people', wide: true },
-      { key: 'area', label: 'Área', type: 'select', options: ['', 'arte', 'build', 'dev'] },
-      { key: 'prazo', label: 'Prazo', type: 'date' },
-      { key: 'oque', label: 'O que fazer', type: 'text', wide: true, hint: 'O contexto da tarefa' },
-      { key: 'itens', label: 'Checklist', type: 'list', wide: true, hint: 'Um item por linha. Cada linha vira um check.', ai: 'passos da tarefa que dá pra marcar como feitos, um por linha, no máximo 25' },
+      { key: 'itens', label: 'Checklist', type: 'list', wide: true, big: true, hint: 'Um item por linha. Cada linha vira um check.', ai: 'passos da tarefa que dá pra marcar como feitos, um por linha, no máximo 25' },
+      { key: 'oque', label: 'O que fazer', type: 'text', wide: true, extra: true, hint: 'O contexto da tarefa' },
+      { key: 'area', label: 'Área', type: 'select', options: ['', 'arte', 'build', 'dev'], extra: true },
+      { key: 'prazo', label: 'Prazo', type: 'date', extra: true },
       { key: 'pronto', label: 'Pronto quando', wide: true, extra: true, hint: 'O que precisa estar funcionando' },
       { key: 'arq', label: 'Arquivos', extra: true, hint: 'Link do GitHub ou Drive' },
       { key: 'data', label: 'Passada em', type: 'date', extra: true, initial: today }
@@ -186,9 +173,7 @@ export const templates = [
     title: demandTitle,
     tags: (v) => ['a fazer', v.area].filter(Boolean),
     body: (v) => demandBody(demandFrom(v)),
-    roles: (v) => [areaRole(v.area)],
-    tips: ['Uma tarefa por post, pequena o bastante pra fechar em poucos dias.', 'Depois de enviada, ela aparece em Demandas pra editar e marcar os checks.'],
-    example: () => ({ addon: 'DungeonsBosses', tarefa: 'Modelar Fire Golem', responsaveis: people.slice(0, 1), area: 'arte', data: today(), oque: 'Modelo e textura do Fire Golem, com animação de ataque.', itens: 'Modelo no Blockbench\nTextura\nAnimação de ataque' })
+    roles: (v) => [areaRole(v.area)]
   },
   {
     id: 'qareg',
@@ -215,9 +200,7 @@ export const templates = [
       const intro = stack([`QA do **${v.addon}**${release ? `, versão em teste ${release}` : ''}.`, 'Registros de teste, bugs e conversa sobre o addon ficam aqui dentro.']);
       return intro + (tests ? `\n\n${tests}${bug}` : '');
     },
-    roles: () => ['QA'],
-    tips: ['Se o addon já tem post, o teste vai como resposta nele.', 'Deu bug: escolhe bug e conta como reproduzir.'],
-    example: () => ({ addon: 'DungeonsBosses', versao: '0.3.1', data: today(), testado: 'Ataque do boss\nDrop da chave', res: 'aprovado' })
+    roles: () => ['QA']
   },
   {
     id: 'log',
@@ -243,9 +226,7 @@ export const templates = [
         section('Mudanças', linesOf(v.mud)),
         section('Removido', linesOf(v.rem))
       ]),
-    roles: () => ['Changelog'],
-    tips: ['Se o addon já tem post, a versão nova vai como resposta nele.', 'Cada item diz o que mudou pro jogador.'],
-    example: () => ({ addon: 'DungeonsBosses', versao: '0.4.0', data: today(), add: 'Fire Golem, boss do andar 3', fix: 'Golem atravessando parede', mud: 'Vida do boss de 300 para 450' })
+    roles: () => ['Changelog']
   },
   {
     id: 'eq',
@@ -276,9 +257,7 @@ export const templates = [
       if (!blocks.length) return '';
       const out = blocks.map(([name, ...rest]) => `**${name.replace(/^#+\s*|\*\*/g, '')}**${rest.length ? `\n${rest.map(teamItem).join('\n')}` : ''}`);
       return (v.titulo?.trim() ? `## ${v.titulo.trim()}\n\n` : '') + out.join('\n\n');
-    },
-    tips: ['Primeira linha do bloco é o nome. Depois, um contato por linha.', 'Lista longa é dividida sozinha em várias mensagens.'],
-    example: () => ({ titulo: 'Publicadoras', lista: 'Equipe Exemplo\nhttps://equipe-exemplo.com\nhttps://x.com/equipeexemplo\ncontato@equipe-exemplo.com\n\nOutra Equipe\nhttps://discord.gg/convite' })
+    }
   },
   {
     id: 'venda',
@@ -309,9 +288,7 @@ export const templates = [
             line('Termo assinado', v.termo),
             line('Entrega', v.entrega)
           ])
-        : '',
-    tips: ['Só depois de fechar o valor.', 'Nada é entregue antes do pagamento e do termo assinado.'],
-    example: () => ({ addon: 'DungeonsBosses', equipe: 'Equipe Exemplo', versao: '1.0.0', valor: 'R$ [valor]', termo: 'sim', status: 'pago' })
+        : ''
   },
   {
     id: 'ent',
@@ -327,9 +304,7 @@ export const templates = [
     ],
     title: (v) => (v.addon && v.equipe ? `${v.addon} → ${v.equipe}` : ''),
     tags: () => ['entregue'],
-    body: (v) => stack([line('Addon', v.addon), line('Equipe', v.equipe), line('Release', v.rel), line('Termo assinado', v.termo), line('Observações', v.obs)]),
-    tips: ['Link da Release 1.0.0 no GitHub.', 'Termo assinado junto.'],
-    example: () => ({ addon: 'DungeonsBosses', equipe: 'Equipe Exemplo', rel: 'link da release', termo: 'link do termo' })
+    body: (v) => stack([line('Addon', v.addon), line('Equipe', v.equipe), line('Release', v.rel), line('Termo assinado', v.termo), line('Observações', v.obs)])
   }
 ];
 

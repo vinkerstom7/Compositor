@@ -1,10 +1,12 @@
 import { byMe, isUnread, latestOf, readDemand, shortStory } from './activity.js';
-import { $, ago, app, copy, dayFull, daysUntil, dueLabel, esc, isId, plain, plural, store, today } from './base.js';
+import { $, ago, app, copy, dayFull, dayShort, daysUntil, dueLabel, esc, isId, plain, plural, store, today, whenOf } from './base.js';
 import { bot, botState } from './bot.js';
-import { openDraft } from './compose.js';
+import { hasDraft, isEditingText, openDraft, selectTemplate, suggestAddon } from './compose.js';
 import { quoted } from './demandai.js';
 import { MAX_ITEMS, allDemands, callQa, changeDemand, changeItems, channelOf, closeVisit, continueDemand, createDemand, demandsChanged, findDemand, forgetDemand, historyOf, importOld, inThread, isLocal, isMine, isNew, loadDemands, localCount, markSeen, moveToBot, oldTopics, opensTopic, progress, removeDemand, restore, retrySync, setStatus, siblingsOf, toggleItem, topicOf } from './demandstore.js';
+import { coreName } from './discord.js';
 import { onFileClick, onFileMenu, rowOf, thumbs } from './filerows.js';
+import { arrive, lastAddon, lookAt } from './focus.js';
 import { icon } from './icons.js';
 import { filesAt, isOn, libraryChanged } from './librarystore.js';
 import { currentView, go, register } from './nav.js';
@@ -12,82 +14,105 @@ import { COLOR } from './preview.js';
 import { allPeople, areaRole, nameOf, roleId, team } from './team.js';
 import { AREA_LABEL, STATUSES, STATUS_LABEL } from './templates.js';
 import { linesOf } from './text.js';
-import { confirmBox, empty, fail, grow, menu, patch, put, segment, spark, toast } from './ui.js';
+import { confirmBox, empty, fail, foldButton, foldMark, grow, menu, patch, put, segment, spark, toast } from './ui.js';
 
 const FIELDS = ['tarefa', 'addon', 'oque', 'area', 'prazo', 'pronto', 'arquivos', 'responsaveis'];
+const LINGER = 1100;
+const WIDE = '(min-width: 860px)';
 
-let tab = store.get('demtab', 'abertas');
+let tab = store.get('demtab', '') === 'minhas' ? 'minhas' : 'todas';
 let search = '';
+let showDone = false;
 let openId = '';
+let making = false;
 let edit = null;
 let base = null;
 let renaming = 0;
 let paintThumbs = null;
 const started = new Map();
+const resting = new Set();
 
-const order = { 'em revisão': 1, fazendo: 0, 'a fazer': 2, pronta: 3 };
-const byUrgency = (a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || order[a.status] - order[b.status] || b.mudou - a.mudou;
+const order = { fazendo: 0, 'em revisão': 1, 'a fazer': 2, pronta: 3 };
+const byUrgency = (a, b) => (a.prazo || '9999').localeCompare(b.prazo || '9999') || order[a.status] - order[b.status] || b.criada - a.criada;
+const isDone = (d) => d.status === 'pronta';
+const listed = (names) => (names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : (names[0] ?? ''));
 
 function lists() {
   const all = allDemands();
-  const open = all.filter((d) => d.status !== 'pronta').sort(byUrgency);
-  return { abertas: open, minhas: open.filter(isMine), prontas: all.filter((d) => d.status === 'pronta').sort((a, b) => b.mudou - a.mudou) };
+  const open = all.filter((d) => !isDone(d)).sort(byUrgency);
+  return { todas: open, minhas: open.filter(isMine), prontas: all.filter(isDone).sort((a, b) => b.mudou - a.mudou) };
+}
+
+function byAddon(list) {
+  const groups = Map.groupBy(list, (d) => coreName(d.addon));
+  return [...groups].sort(([a], [b]) => (a === '') - (b === '')).map(([core, items]) => ({ core, label: items[0].addon || 'Sem addon', items }));
 }
 
 export function badge() {
-  const { minhas, abertas } = lists();
-  const mine = minhas.length || abertas.length;
-  const late = (minhas.length ? minhas : abertas).some((d) => d.prazo && daysUntil(d.prazo) < 0);
+  const { minhas, todas } = lists();
+  const mine = minhas.length || todas.length;
+  const late = (minhas.length ? minhas : todas).some((d) => d.prazo && daysUntil(d.prazo) < 0);
   return { count: mine, late };
 }
 
 const owners = (d) => d.responsaveis.map(nameOf).join(', ');
 const nameFor = (d) => d.tarefa || d.titulo || 'Sem título';
 
+function leftOf(d) {
+  const { done, total } = progress(d);
+  const left = total - done;
+  return !total || isDone(d) ? '' : left ? `${left === 1 ? 'falta' : 'faltam'} ${left}` : 'tudo feito';
+}
+
 function ring(d) {
   const { done, total } = progress(d);
-  if (d.status === 'pronta') return `<span class="ring full" style="--c:${COLOR.pronta}">${icon('check', 10)}</span>`;
+  if (isDone(d)) return `<span class="ring full" style="--c:${COLOR.pronta}">${icon('check', 10)}</span>`;
   const share = total ? Math.max(4, Math.round((done / total) * 100)) : d.status === 'a fazer' ? 0 : 100;
   return `<span class="ring" style="--c:${COLOR[d.status]};--p:${share}" title="${STATUS_LABEL[d.status]}"></span>`;
 }
 
-function rowFor(d) {
-  const { done, total } = progress(d);
-  const due = d.status === 'pronta' ? '' : dueLabel(d.prazo);
-  const late = due && daysUntil(d.prazo) < 0;
-  const soon = due && daysUntil(d.prazo) <= 1;
-  const about = [d.addon, owners(d)].filter(Boolean).join(', ');
+function dueOf(d) {
+  const text = isDone(d) ? '' : dueLabel(d.prazo);
+  const days = daysUntil(d.prazo);
+  return text && { text, kind: days < 0 ? 'late' : days <= 1 ? 'soon' : '' };
+}
+
+function rowFor(d, { addon = false } = {}) {
+  const due = dueOf(d);
+  const left = leftOf(d);
   const story = isNew(d) && latestOf(d.id);
   const said = story && !byMe(story) ? shortStory(story) : '';
-  return `<button type="button" class="row" role="option" aria-selected="${d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small${said ? ' class="said-by"' : ''}>${esc(said || about || STATUS_LABEL[d.status])}</small></span><span class="rowend">${due ? `<small class="${late ? 'late' : soon ? 'soon' : ''}">${esc(due)}</small>` : ''}${total ? `<em>${done}/${total}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 12)}</small>` : ''}</span></button>`;
+  const about = said || [addon ? d.addon : '', owners(d)].filter(Boolean).join(', ') || 'Sem responsável';
+  return `<button type="button" class="row" role="option" aria-selected="${!making && d.id === openId}" data-id="${esc(d.id)}">${ring(d)}<span class="rowtext"><b>${isNew(d) ? '<i class="fresh" title="Mudou desde a última vez"></i>' : ''}${esc(nameFor(d))}</b><small${said ? ' class="said-by"' : ''}>${esc(about)}</small></span><span class="rowend">${due ? `<small class="${due.kind}">${esc(due.text)}</small>` : ''}${left ? `<em>${left}</em>` : ''}${d.atrasada ? `<small class="late">${icon('warn', 12)}</small>` : ''}</span></button>`;
+}
+
+function nothing(anyDone) {
+  if (search) return anyDone ? '' : '<p class="none">Nada com esse texto.</p>';
+  if (tab === 'minhas' && allDemands().length) return `<p class="none">${bot.person || store.get('who', '') ? 'Nenhuma demanda aberta com você.' : 'Coloca seu nome em Ajustes pra eu saber quais são suas.'}</p>`;
+  return empty({ title: 'Nada aberto', text: 'Cria uma demanda e ela aparece aqui, com checklist pra marcar.', action: { id: 'new', label: 'Nova demanda' } });
 }
 
 function drawList() {
   const all = lists();
-  const late = all.abertas.filter((d) => d.prazo && daysUntil(d.prazo) < 0).length;
-  $('dsub').textContent = late ? plural(late, 'atrasada', 'atrasadas') : all.abertas.length ? '' : 'Tarefas com responsável, prazo e checklist.';
+  const late = all.todas.filter((d) => d.prazo && daysUntil(d.prazo) < 0).length;
+  $('dsub').textContent = late ? plural(late, 'atrasada', 'atrasadas') : '';
   $('dsub').classList.toggle('late', late > 0);
   put($('dseg'), segment('demandas', [
-    { id: 'abertas', label: 'Abertas', count: all.abertas.length },
-    { id: 'minhas', label: 'Minhas', count: all.minhas.length },
-    { id: 'prontas', label: 'Prontas', count: all.prontas.length }
+    { id: 'todas', label: 'Todas', count: all.todas.length },
+    { id: 'minhas', label: 'Minhas', count: all.minhas.length }
   ], tab));
   const text = plain(search);
-  const shown = all[tab].filter((d) => !text || plain([nameFor(d), d.addon, owners(d), d.oque, ...d.itens.map((i) => i.texto)].join(' ')).includes(text));
-  patch($('drows'), shown.map((d) => ({ key: d.id, html: rowFor(d) })));
-  $('drows').hidden = !shown.length;
-  const none = $('dnone');
-  none.hidden = !!shown.length;
-  if (!shown.length) {
-    const total = allDemands().length;
-    none.innerHTML = search
-      ? '<p class="none">Nada com esse texto.</p>'
-      : tab === 'minhas' && total
-        ? `<p class="none">${bot.person || store.get('who', '') ? 'Nenhuma demanda aberta com você.' : 'Coloca seu nome em Ajustes pra eu saber quais são suas.'}</p>`
-        : tab === 'prontas'
-          ? '<p class="none">As demandas prontas ficam aqui.</p>'
-          : empty({ title: 'Nada aberto', text: 'Cria uma demanda e ela aparece aqui, com checklist pra marcar.', action: { id: 'new', label: 'Nova demanda' } });
-  }
+  const fits = (d) => !text || plain([nameFor(d), d.addon, owners(d), d.oque, ...d.itens.map((i) => i.texto)].join(' ')).includes(text);
+  const open = all[tab].filter(fits);
+  const done = all.prontas.filter((d) => fits(d) && (tab === 'todas' || isMine(d)));
+  const none = open.length ? '' : nothing(done.length);
+  patch($('drows'), [
+    ...byAddon(open).flatMap((g) => [{ key: `addon:${g.core}`, html: `<div class="group">${esc(g.label)}</div>` }, ...g.items.map((d) => ({ key: d.id, html: rowFor(d) }))]),
+    ...(none ? [{ key: ':none', html: none }] : []),
+    ...(done.length ? [{ key: ':done', html: foldButton('done', showDone || !!text, 'Prontas', done.length) }] : []),
+    ...(showDone || text ? done.map((d) => ({ key: d.id, html: rowFor(d, { addon: true }) })) : [])
+  ]);
+  $('dnewdot').hidden = making || !hasDraft('dem');
   drawNote();
 }
 
@@ -101,6 +126,23 @@ function drawNote() {
   else if (!bot.online) notes.push('<p>O bot está fora do ar. Mostrando a última lista que chegou.</p>');
   put(box, notes.map((n) => `<div class="note">${n}</div>`).join(''));
 }
+
+function drawPane() {
+  $('dnova').hidden = !making;
+  $('ddetail').hidden = making;
+  $('view-demandas').classList.toggle('open', making || !!findDemand(openId));
+}
+
+function openNew() {
+  making = true;
+  suggestAddon(findDemand(openId)?.addon ?? lastAddon());
+  drawPane();
+  selectTemplate('dem');
+  drawList();
+}
+
+const closeNew = () => go('demandas', { nova: false });
+const firstField = () => [...$('form').querySelectorAll('input[type=text],textarea')].find((x) => !x.value)?.focus();
 
 const pick = (d) => Object.fromEntries(FIELDS.map((k) => [k, k === 'prazo' ? d.prazo || '' : k === 'responsaveis' ? [...d.responsaveis] : d[k] || '']));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -131,38 +173,67 @@ function follow(d, saved = []) {
 }
 
 const itemRow = (i) =>
-  `<li data-item="${i.id}" class="${i.feito ? 'done' : ''}"${renaming === i.id ? '' : ' draggable="true"'}>${
+  `<li data-item="${i.id}" class="${i.feito ? 'done' : ''}"${renaming === i.id || i.feito ? '' : ' draggable="true"'}>${
     renaming === i.id
       ? `<span class="tick"></span><input class="rename" value="${esc(i.texto)}" maxlength="120" aria-label="Texto do item">`
-      : `<button type="button" class="tick" role="checkbox" aria-checked="${i.feito}" aria-label="${esc(i.texto)}">${icon('check', 11)}</button><span class="what"><span>${esc(i.texto)}</span></span>${i.feito ? `<small>${esc([i.por, i.em ? ago(i.em) : ''].filter(Boolean).join(', '))}</small>` : ''}<span class="itemtools"><button type="button" data-do="rename" aria-label="Mudar o texto" title="Mudar o texto">${icon('write', 13)}</button><button type="button" data-do="drop" aria-label="Tirar item" title="Tirar">${icon('close', 13)}</button><i title="Arrastar">${icon('grip', 13)}</i></span>`
+      : `<button type="button" class="tick" role="checkbox" aria-checked="${i.feito}" aria-label="${esc(i.texto)}">${icon('check', 11)}</button><span class="what"><span>${esc(i.texto)}</span></span>${i.feito ? `<small>${esc([i.por, i.em ? whenOf(i.em) : ''].filter(Boolean).join(', '))}</small>` : ''}<span class="itemtools"><button type="button" data-do="rename" aria-label="Mudar o texto" title="Mudar o texto">${icon('write', 13)}</button><button type="button" data-do="drop" aria-label="Tirar item" title="Tirar">${icon('close', 13)}</button>${i.feito ? '' : `<i title="Arrastar">${icon('grip', 13)}</i>`}</span>`
   }</li>`;
 
 function drawItems(d) {
   const { done, total } = progress(d);
-  patch($('ditems'), d.itens.map((i) => ({ key: i.id, html: itemRow(i) })));
-  $('dcount').textContent = total ? `${done} de ${total}` : '';
+  const left = total - done;
+  const below = d.itens.filter((i) => i.feito && !resting.has(i.id)).sort((a, b) => (b.em || 0) - (a.em || 0));
+  const rows = (list) => list.map((i) => ({ key: i.id, html: itemRow(i) }));
+  patch($('ditems'), rows(d.itens.filter((i) => !below.includes(i))));
+  patch($('ddones'), rows(below));
+  $('dleft').textContent = !total ? 'Checklist' : left ? `${left === 1 ? 'Falta' : 'Faltam'} ${left}` : 'Tudo feito';
+  $('dcount').textContent = !total ? '' : left ? `de ${total}` : plural(total, 'item', 'itens');
   $('dbar').style.width = total ? `${(done / total) * 100}%` : '0%';
   $('dbar').parentElement.hidden = !total;
+  $('dreview').hidden = !total || left > 0 || !['a fazer', 'fazendo'].includes(d.status);
+  $('ddone').hidden = !below.length;
+  const [last] = below;
+  if (last) put($('ddone').firstElementChild, foldMark(plural(below.length, 'feito', 'feitos'), last.em ? `último: ${[last.texto.replace(/[\s.,;]+$/, ''), last.por, whenOf(last.em)].filter(Boolean).join(', ')}` : ''));
   $('dadd').querySelector('input').placeholder = total >= MAX_ITEMS ? 'Adicionar item (já são 25, vai pra uma parte 2)' : 'Adicionar item';
-  $('ditems').querySelector('.rename')?.focus();
+  $('ddetail').querySelector('.rename')?.focus();
+}
+
+function rest(id) {
+  resting.add(id);
+  setTimeout(() => {
+    const d = resting.delete(id) && !renaming && edit && findDemand(openId);
+    if (d) drawItems(d);
+  }, LINGER);
 }
 
 function drawStatus(d) {
-  put($('dstatus'), STATUSES.map((s) => `<button type="button" role="radio" aria-checked="${s === d.status}" data-status="${s}" style="--c:${COLOR[s]}"><i></i>${STATUS_LABEL[s]}</button>`).join(''));
+  $('dstatus').style.setProperty('--c', COLOR[d.status]);
+  put($('dstatus'), `<i></i>${STATUS_LABEL[d.status]}${icon('down', 12)}`);
   $('dwarn').hidden = !d.atrasada;
   if (d.atrasada) $('dwarn').innerHTML = `${icon('warn', 14)}<span>Mudou aqui, mas não no Discord. ${esc(d.atrasada)}</span>${d.sumiu ? '<button type="button" class="link" data-act="forget">Tirar da lista</button>' : '<button type="button" class="link" data-act="retry">Tentar de novo</button>'}`;
+}
+
+const dayNear = (day) => (day.startsWith(today().slice(0, 4)) ? dayShort(day) : dayFull(day));
+
+function drawFacts(d) {
+  const due = dueOf(d);
+  const who = listed(d.responsaveis.map(nameOf)) || 'Sem responsável';
+  put($('dabout'), [d.addon && `<span class="ad">${esc(d.addon)}</span>`, `<span>${esc(who)}</span>`, d.data && `<span>passada em ${dayNear(d.data)}</span>`, due && `<span class="${due.kind}">${esc(due.text)}</span>`].filter(Boolean).join(''));
+  $('dbrief').hidden = !d.oque;
+  put($('dbrief'), `<span>${esc(d.oque)}</span>`);
+  const facts = [AREA_LABEL[d.area], d.prazo && `prazo ${dayNear(d.prazo)}`, d.pronto && 'pronto quando', d.arquivos && 'arquivos'].filter(Boolean);
+  put($('dmore').firstElementChild, foldMark('Detalhes', facts.length ? facts.join(', ') : 'contexto, prazo, área e histórico'));
 }
 
 const spot = (d) => (inThread(d) ? 'tópico' : 'canal');
 
 function kinRow(d) {
-  const { done, total } = progress(d);
-  return `<button type="button" class="kinrow" data-kin="${esc(d.id)}">${ring(d)}<span>${esc(nameFor(d))}</span><small>${esc(owners(d))}</small>${total ? `<em>${done}/${total}</em>` : ''}</button>`;
+  return `<button type="button" class="kinrow" data-kin="${esc(d.id)}">${ring(d)}<span>${esc(nameFor(d))}</span><small>${esc(owners(d))}</small><em>${leftOf(d)}</em></button>`;
 }
 
 function drawKin(d) {
   const list = siblingsOf(d);
-  $('dkinhead').hidden = !list.length;
+  $('dfamily').hidden = !list.length;
   $('dkinhead').textContent = `No mesmo ${spot(d)}`;
   patch($('dkin'), list.map((x) => ({ key: x.id, html: kinRow(x) })));
 }
@@ -170,13 +241,18 @@ function drawKin(d) {
 const filesOf = (d) => (isOn() && inThread(d) ? filesAt(topicOf(d)) : []);
 
 function drawFiles(d) {
-  const box = $('dfiles');
-  box.hidden = !isOn() || !inThread(d);
-  if (box.hidden) return;
   const list = filesOf(d);
-  const waiting = list.filter((e) => e.waiting).length;
-  $('dfcount').textContent = list.length ? [plural(list.length, 'item', 'itens'), waiting ? `${waiting} pra colocar no addon` : ''].filter(Boolean).join(', ') : '';
-  patch($('dfrows'), list.map((e) => ({ key: e.id, html: rowOf(e, { spot: false }) })));
+  $('dfiles').hidden = !list.length;
+  if (!list.length) return;
+  const used = list.filter((e) => e.used);
+  const left = list.filter((e) => !e.used).sort((a, b) => b.waiting - a.waiting);
+  const waiting = left.filter((e) => e.waiting).length;
+  const rows = (entries) => entries.map((e) => ({ key: e.id, html: rowOf(e, { spot: false }) }));
+  $('dfcount').textContent = waiting ? `${waiting} pra colocar no addon` : left.length ? plural(left.length, 'item', 'itens') : '';
+  patch($('dfrows'), rows(left));
+  patch($('dfold'), rows(used));
+  $('dfused').hidden = !used.length;
+  put($('dfused').firstElementChild, foldMark(`${used.length} já no addon`));
   paintThumbs(list);
 }
 
@@ -199,7 +275,7 @@ function drawBeside(d) {
         <div class="field"><label for="n_area">Área</label><select id="n_area" data-new="area">${areaOptions(f.area)}</select></div>
         <div class="newrow"><button class="btn main">Criar neste ${spot(d)}</button><button type="button" class="btn" data-act="nolist">Cancelar</button></div>
       </form>`
-    : `<button type="button" class="beside" data-act="newlist">${icon('tasks', 14)}${f ? 'Continuar o outro checklist' : `Outro checklist neste ${spot(d)}`}</button>`;
+    : `<div class="besides"><button type="button" class="beside" data-act="newlist">${icon('tasks', 14)}${f ? 'Continuar o outro checklist' : `Outro checklist neste ${spot(d)}`}</button>${inThread(d) ? `<button type="button" class="beside" data-act="sendfile">${icon('clip', 14)}Mandar arquivo neste tópico</button>` : ''}</div>`;
   const text = $('n_itens');
   if (text) grow(text);
 }
@@ -236,14 +312,12 @@ async function createBeside(form) {
   if (!res.ok) return fail(res.error);
   started.delete(d.id);
   if (res.left) started.set(res.demand.id, { ...f, tarefa: res.left.tarefa, itens: res.left.itens.join('\n'), open: true });
-  if (openId === d.id && currentView() === 'demandas') show(res.demand.id);
+  if (openId === d.id && currentView() === 'demandas' && !making) show(res.demand.id);
   if (res.warning) return fail(`${res.warning} O que faltou ficou aqui embaixo, pra tentar de novo.`, { ms: 14000 });
   const nameless = isLocal(res.demand) ? [] : f.responsaveis.filter((k) => !isId(k));
   const more = res.demands.length > 1 ? ` Saiu em ${res.demands.length} partes, porque cabem ${MAX_ITEMS} itens em cada uma.` : nameless.length ? ` Falta o ID do Discord de ${nameless.map(nameOf).join(' e ')} em Ajustes pra entrar como responsável.` : '';
   toast(`${quoted(res.demand)} criado no mesmo ${spot(d)}.${more}`, { ms: 8000, actions: [{ label: 'Abrir', run: () => app.openDiscord(res.demand.link) }, { label: 'Voltar pro outro', run: () => go('demandas', { id: d.id }) }] });
 }
-
-const aboutOf = (d) => [d.addon, d.data ? `passada em ${dayFull(d.data)}` : '', d.autor?.nome ? `por ${d.autor.nome}` : ''].filter(Boolean).join(', ');
 
 function drawSave() {
   const bar = $('dsave');
@@ -261,7 +335,8 @@ function drawOwners() {
 function drawDetail() {
   const box = $('ddetail');
   const d = findDemand(openId);
-  $('view-demandas').classList.toggle('open', !!d);
+  drawPane();
+  resting.clear();
   if (!d) {
     edit = null;
     box.innerHTML = allDemands().length ? '<div class="empty quiet"><p>Escolhe uma demanda na lista.</p></div>' : '';
@@ -269,6 +344,10 @@ function drawDetail() {
   }
   begin(d);
   renaming = 0;
+  const { done, total } = progress(d);
+  const kept = box.dataset.id === d.id && box.querySelector('details') ? [...box.querySelectorAll('details[open]')].map((x) => x.id) : total && done === total ? ['ddone'] : [];
+  const open = (fold) => (kept.includes(fold) ? ' open' : '');
+  box.dataset.id = d.id;
   box.innerHTML = `
     <header class="dtop">
       <button type="button" class="round back" data-act="back" aria-label="Voltar pra lista">${icon('back')}</button>
@@ -276,42 +355,44 @@ function drawDetail() {
       <button type="button" class="round" data-act="open" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 15)}</button>
       <button type="button" class="round" data-act="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 15)}</button>
     </header>
-    <div class="facts"><div class="status" id="dstatus" role="radiogroup" aria-label="Status"></div><p class="about" id="dabout">${esc(aboutOf(d))}</p></div>
+    <div class="facts"><button type="button" class="state" id="dstatus" data-act="status" title="Mudar o status" aria-haspopup="menu" aria-expanded="false"></button><button type="button" class="about" id="dabout" data-act="details" title="Mudar pessoas, prazo e área"></button></div>
     <div class="alert" id="dwarn" hidden></div>
+    <button type="button" class="brief" id="dbrief" data-act="context" title="Mudar o texto"></button>
     <section class="checks">
-      <header><h3>Checklist</h3><span id="dcount"></span><div class="progress"><i id="dbar"></i></div></header>
+      <header><h3 id="dleft"></h3><span id="dcount"></span><div class="progress"><i id="dbar"></i></div><button type="button" class="link" id="dreview" data-act="review">Mandar pra revisão</button></header>
       <ul id="ditems"></ul>
       <label class="add" id="dadd">${icon('plus', 14)}<input type="text" placeholder="Adicionar item" maxlength="2000" aria-label="Adicionar item"></label>
+      <details class="folded" id="ddone"${open('ddone')}><summary class="fold"></summary><ul id="ddones"></ul></details>
     </section>
-    <section class="family">
-      <h3 id="dkinhead" hidden></h3>
-      <div class="kin" id="dkin"></div>
-      <div id="dbeside"></div>
-    </section>
+    <section class="family" id="dfamily"><h3 id="dkinhead"></h3><div class="kin" id="dkin"></div></section>
     <section class="delivered" id="dfiles">
       <header><h3>Arquivos do tópico</h3><span id="dfcount"></span></header>
-      <div id="dfrows"></div>
-      <button type="button" class="beside" data-act="sendfile">${icon('clip', 14)}Mandar arquivo neste tópico</button>
+      <div class="filebox" id="dfrows"></div>
+      <details class="folded" id="dfused"${open('dfused')}><summary class="fold"></summary><div class="filebox" id="dfold"></div></details>
     </section>
-    <section class="more">
-      <div class="field wide"><label for="d_oque">O que fazer</label><textarea id="d_oque" data-f="oque" rows="3">${esc(edit.oque)}</textarea></div>
-      <div class="field wide"><label>Quem vai fazer</label><div class="chips" id="downers"></div></div>
-      <div class="field"><label for="d_prazo">Prazo</label><input id="d_prazo" data-f="prazo" type="date" value="${esc(edit.prazo)}"></div>
-      <div class="field"><label for="d_area">Área</label><select id="d_area" data-f="area">${areaOptions(edit.area)}</select></div>
-      <div class="field"><label for="d_addon">Addon</label><input id="d_addon" data-f="addon" list="addons" value="${esc(edit.addon)}"></div>
-      <div class="field"><label for="d_arq">Arquivos</label><input id="d_arq" data-f="arquivos" value="${esc(edit.arquivos)}" placeholder="Link do GitHub ou Drive"></div>
-      <div class="field wide"><label for="d_pronto">Pronto quando</label><input id="d_pronto" data-f="pronto" value="${esc(edit.pronto)}"></div>
-    </section>
-    <details class="past" id="dpast"><summary>Histórico</summary><div id="dlog"></div></details>
+    <div id="dbeside"></div>
+    <details class="folded ruled" id="dmore"${open('dmore')}><summary class="fold"></summary>
+      <div class="more">
+        <div class="field wide"><label for="d_oque">O que fazer</label><textarea id="d_oque" data-f="oque" rows="3">${esc(edit.oque)}</textarea></div>
+        <div class="field wide"><label>Quem vai fazer</label><div class="chips" id="downers"></div></div>
+        <div class="field"><label for="d_prazo">Prazo</label><input id="d_prazo" data-f="prazo" type="date" value="${esc(edit.prazo)}"></div>
+        <div class="field"><label for="d_area">Área</label><select id="d_area" data-f="area">${areaOptions(edit.area)}</select></div>
+        <div class="field"><label for="d_addon">Addon</label><input id="d_addon" data-f="addon" list="addons" value="${esc(edit.addon)}"></div>
+        <div class="field"><label for="d_arq">Arquivos</label><input id="d_arq" data-f="arquivos" value="${esc(edit.arquivos)}" placeholder="Link do GitHub ou Drive"></div>
+        <div class="field wide"><label for="d_pronto">Pronto quando</label><input id="d_pronto" data-f="pronto" value="${esc(edit.pronto)}"></div>
+      </div>
+      <details class="folded" id="dpast"${open('dpast')}><summary class="fold">${foldMark('Histórico')}</summary><div id="dlog"></div></details>
+    </details>
     <div class="savebar" id="dsave" hidden><span>Mudanças ainda não salvas</span><button type="button" class="btn" data-act="discard">Descartar</button><button type="button" class="btn main" data-act="save">Salvar</button></div>`;
   drawStatus(d);
+  drawFacts(d);
   drawItems(d);
   drawKin(d);
   drawBeside(d);
   drawFiles(d);
   drawOwners();
   drawSave();
-  box.querySelectorAll('textarea').forEach((x) => grow(x));
+  grow(box.querySelector('.bigtitle'));
   box.scrollTop = 0;
 }
 
@@ -323,32 +404,50 @@ function refreshDetail() {
   drawKin(d);
   drawFiles(d);
   follow(d);
-  $('dabout').textContent = aboutOf(d);
+  drawFacts(d);
   drawSave();
+}
+
+function openDetails(id = '') {
+  $('dmore').open = true;
+  $('dmore').scrollIntoView({ block: 'nearest' });
+  if (id) $(id).focus();
 }
 
 function show(id) {
   openId = id;
+  making = false;
   const d = findDemand(id);
   if (d) {
+    lookAt(d.addon, 'demandas');
     markSeen(d);
     readDemand(id);
   }
   drawList();
   drawDetail();
+  $('drows').querySelector('[aria-selected=true]')?.scrollIntoView({ block: 'nearest' });
 }
 
-function flash(ids = [], { scroll = true } = {}) {
-  const rows = [...($('ditems')?.children ?? [])].filter((li) => ids.includes(Number(li.dataset.item)));
-  rows.forEach((li) => li.classList.add('lit'));
-  if (scroll) rows[0]?.scrollIntoView({ block: 'nearest' });
+function flash(ids = [], { travel = true } = {}) {
+  const box = $('ddone');
+  if (!box || !ids.length) return;
+  const rows = [...$('ddetail').querySelectorAll('[data-item]')].filter((li) => ids.includes(Number(li.dataset.item)));
+  const inside = rows.filter((li) => box.contains(li));
+  if (travel && inside.length) box.open = true;
+  const lit = box.open || !inside.length ? rows : [...rows.filter((li) => !inside.includes(li)), box.firstElementChild];
+  for (const node of lit) {
+    node.classList.remove('lit');
+    void node.offsetWidth;
+    node.classList.add('lit');
+  }
+  if (travel) lit[0]?.scrollIntoView({ block: 'nearest' });
 }
 
 function watchLive() {
   const d = findDemand(openId);
-  if (!d || !document.hasFocus()) return;
+  if (!d || making || !document.hasFocus()) return;
   const story = latestOf(d.id);
-  if (story && isUnread(story)) flash([...story.marcados, ...story.desmarcados].map((i) => i.id), { scroll: false });
+  if (story && isUnread(story)) flash([...story.marcados, ...story.desmarcados].map((i) => i.id), { travel: false });
   markSeen(d);
   readDemand(d.id);
 }
@@ -407,7 +506,7 @@ async function tick(li) {
   if (!item) return;
   const on = !item.feito;
   li.classList.toggle('done', on);
-  li.classList.add('just');
+  if (on) rest(item.id);
   const res = await report(toggleItem(d.id, item.id, on));
   if (!res.ok || !res.finished) return;
   spark($('dcount'));
@@ -417,7 +516,7 @@ async function tick(li) {
 
 async function changeStatus(status) {
   const res = await report(setStatus(openId, status));
-  if (res.ok && status === 'pronta') spark($('dstatus').querySelector('[aria-checked=true]'));
+  if (res.ok && status === 'pronta') spark($('dstatus'));
 }
 
 async function reshape(change) {
@@ -474,10 +573,13 @@ async function dropItem(id) {
   if (res.ok) toast('Item tirado.', { actions: [{ label: 'Desfazer', run: () => report(changeItems(from, (items) => items.toSpliced(at, 0, item))) }] });
 }
 
-const moveItem = (id, to) =>
+const moveItem = (id, next) =>
   reshape((items) => {
     const item = items.find((i) => i.id === id);
-    return item ? items.filter((i) => i !== item).toSpliced(to, 0, item) : items;
+    if (!item) return items;
+    const others = items.filter((i) => i !== item);
+    const at = next ? others.findIndex((i) => i.id === next) : others.findLastIndex((i) => !i.feito) + 1;
+    return others.toSpliced(at < 0 ? others.length : at, 0, item);
   });
 
 function lossOf(d) {
@@ -499,8 +601,11 @@ export async function askRemove(id) {
   }
   started.delete(id);
   if (openId === id) {
-    if (currentView() === 'demandas') show(next);
-    else openId = next;
+    if (currentView() === 'demandas' && !making) show(next);
+    else {
+      openId = next;
+      drawDetail();
+    }
   }
   toast(`${quoted(d)} saiu do Discord.`, res.leftover && res.link ? { ms: 9000, actions: [{ label: 'Abrir o tópico', run: () => app.openDiscord(res.link) }] } : {});
   return true;
@@ -554,7 +659,13 @@ async function runMove(button) {
 }
 
 const actions = {
-  new: () => go('escrever', { template: 'dem' }),
+  new: () => { openNew(); firstField(); },
+  closenew: () => { closeNew(); $('dnew').focus(); },
+  done: () => { showDone = !showDone; drawList(); $('drows').querySelector('.fold').focus(); },
+  status: (anchor) => menu(anchor, STATUSES.map((s) => ({ label: STATUS_LABEL[s], dot: COLOR[s], on: s === findDemand(openId).status, run: () => changeStatus(s) })), { end: false }),
+  review: () => changeStatus('em revisão'),
+  details: () => openDetails(),
+  context: () => openDetails('d_oque'),
   bot: () => go('ajustes', { section: 'bot' }),
   team: () => go('ajustes', { section: 'equipe' }),
   import: runImport,
@@ -571,6 +682,8 @@ const actions = {
   forget: () => { forgetDemand(openId); show(''); }
 };
 
+const inComposer = (e) => e.composedPath().includes($('composer'));
+
 export function startDemands() {
   const view = $('view-demandas');
   const findFile = (id) => filesOf(findDemand(openId)).find((e) => e.id === id);
@@ -579,11 +692,13 @@ export function startDemands() {
   libraryChanged.on(redrawFiles);
   view.addEventListener('contextmenu', (e) => onFileMenu(e, findFile));
   view.addEventListener('click', async (e) => {
+    if (inComposer(e)) return;
     const act = e.target.closest('[data-act]');
     if (act) return actions[act.dataset.act]?.(act);
     if (onFileClick(e, findFile, redrawFiles)) return;
     const row = e.target.closest('.row');
     if (row) {
+      if (row.dataset.id === openId && making) return closeNew();
       if (row.dataset.id !== openId && (await leaveEdits())) show(row.dataset.id);
       return;
     }
@@ -605,8 +720,6 @@ export function startDemands() {
       store.set('demtab', tab);
       return drawList();
     }
-    const status = e.target.closest('[data-status]');
-    if (status) return changeStatus(status.dataset.status);
     const person = e.target.closest('[data-person]');
     if (person) {
       const key = person.dataset.person;
@@ -614,7 +727,7 @@ export function startDemands() {
       drawOwners();
       return drawSave();
     }
-    const li = e.target.closest('#ditems li');
+    const li = e.target.closest('[data-item]');
     if (!li || renaming) return;
     const tool = e.target.closest('[data-do]')?.dataset.do;
     if (tool === 'rename') {
@@ -625,6 +738,7 @@ export function startDemands() {
     if (e.target.closest('.tick,.what')) tick(li);
   });
   view.addEventListener('input', (e) => {
+    if (inComposer(e)) return;
     if (e.target.id === 'dfind') {
       search = e.target.value;
       return drawList();
@@ -645,6 +759,11 @@ export function startDemands() {
     if (e.target.id === 'newlist') createBeside(e.target);
   });
   view.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && making && !isEditingText()) {
+      e.stopPropagation();
+      return actions.closenew();
+    }
+    if (inComposer(e)) return;
     const form = e.target.closest('#newlist');
     if (form && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
       e.preventDefault();
@@ -676,16 +795,14 @@ export function startDemands() {
     }
     if (e.target.matches('.row') && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      const next = e.key === 'ArrowDown' ? e.target.nextElementSibling : e.target.previousElementSibling;
-      next?.focus();
+      const all = [...$('drows').querySelectorAll('.row')];
+      all[all.indexOf(e.target) + (e.key === 'ArrowDown' ? 1 : -1)]?.focus();
     }
     const li = e.target.closest?.('#ditems li');
     if (li && e.altKey && ['ArrowDown', 'ArrowUp'].includes(e.key)) {
       e.preventDefault();
-      const all = [...li.parentElement.children];
-      const from = all.indexOf(li);
-      const to = from + (e.key === 'ArrowDown' ? 1 : -1);
-      if (to >= 0 && to < all.length) moveItem(Number(li.dataset.item), to);
+      const [near, next] = e.key === 'ArrowDown' ? [li.nextElementSibling, li.nextElementSibling?.nextElementSibling] : [li.previousElementSibling, li.previousElementSibling];
+      if (near) moveItem(Number(li.dataset.item), Number(next?.dataset.item ?? 0));
     }
   });
   view.addEventListener('paste', (e) => {
@@ -696,12 +813,18 @@ export function startDemands() {
     addItems(text);
   });
   view.addEventListener('focusout', (e) => { if (e.target.matches('.rename') && renaming) finishRename(e.target, true); });
-  view.addEventListener('toggle', (e) => { if (e.target.id === 'dpast' && e.target.open) drawHistory(); }, true);
+  view.addEventListener('toggle', (e) => {
+    if (!e.target.open) return;
+    if (e.target.id === 'dpast') drawHistory();
+    if (e.target.id === 'dmore') e.target.querySelectorAll('textarea').forEach((x) => grow(x));
+  }, true);
   let dragging = null;
+  let from = null;
   view.addEventListener('dragstart', (e) => {
     const li = e.target.closest?.('#ditems li');
     if (!li) return;
     dragging = li;
+    from = li.nextElementSibling;
     e.dataTransfer.effectAllowed = 'move';
     e.dataTransfer.setData('text/plain', '');
     requestAnimationFrame(() => li.classList.add('dragging'));
@@ -716,11 +839,10 @@ export function startDemands() {
   view.addEventListener('dragend', () => {
     if (!dragging) return;
     const id = Number(dragging.dataset.item);
-    const to = [...dragging.parentElement.children].indexOf(dragging);
+    const next = dragging.nextElementSibling;
     dragging.classList.remove('dragging');
     dragging = null;
-    const from = findDemand(openId).itens.findIndex((i) => i.id === id);
-    if (from !== to) moveItem(id, to);
+    if (next !== from) moveItem(id, Number(next?.dataset.item ?? 0));
   });
   demandsChanged.on(() => {
     if (currentView() !== 'demandas') return;
@@ -728,7 +850,14 @@ export function startDemands() {
     watchLive();
     drawList();
   });
-  team.on(() => { if (currentView() === 'demandas') { drawList(); if (edit) drawOwners(); } });
+  team.on(() => {
+    if (currentView() !== 'demandas') return;
+    drawList();
+    const d = edit && findDemand(openId);
+    if (!d) return;
+    drawOwners();
+    drawFacts(d);
+  });
   botState.on(() => { if (currentView() === 'demandas') drawList(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && currentView() === 'demandas') loadDemands(); });
   addEventListener('focus', () => {
@@ -737,26 +866,40 @@ export function startDemands() {
     drawList();
   });
   $('dnew').insertAdjacentHTML('afterbegin', icon('plus', 14));
+  $('dnova').querySelector('.back').innerHTML = icon('back');
+  $('dnova').querySelector('.shut').innerHTML = icon('close', 15);
   register('demandas', {
-    enter: async ({ id, fresh }) => {
+    enter: async ({ id, fresh, nova }) => {
       loadDemands({ force: true });
+      const addon = arrive('demandas');
+      if (nova || (making && !id && nova === undefined)) return openNew();
+      making = false;
       if (hasUnsaved() && (!id || id === openId || !(await leaveEdits()))) {
+        drawPane();
         drawList();
         return id === openId ? flash(fresh) : undefined;
       }
       if (id) {
         const d = findDemand(id);
-        tab = d?.status === 'pronta' ? 'prontas' : 'abertas';
-        openId = id;
-      } else if (!findDemand(openId)) openId = matchMedia('(min-width: 860px)').matches ? (lists()[tab][0]?.id ?? '') : '';
-      show(openId);
+        if (d && isDone(d)) showDone = true;
+        if (d && !isMine(d)) tab = 'todas';
+      }
+      show(id || (matchMedia(WIDE).matches ? pickFor(addon) : findDemand(openId)?.id) || '');
       flash(fresh);
     },
     leave: closeVisit
   });
 }
 
-export const onScreen = () => (currentView() === 'demandas' ? openId : '');
+function pickFor(addon) {
+  const open = findDemand(openId);
+  const core = coreName(addon);
+  if (open && (!core || coreName(open.addon) === core)) return openId;
+  const groups = byAddon(lists()[tab]);
+  return (groups.find((g) => core && g.core === core)?.items[0] ?? open ?? groups[0]?.items[0])?.id;
+}
+
+export const onScreen = () => (currentView() === 'demandas' && !making ? openId : '');
 
 export const hasUnsaved = () => {
   const d = findDemand(openId);

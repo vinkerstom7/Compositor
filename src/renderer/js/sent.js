@@ -1,9 +1,11 @@
-import { $, ago, app, clockOf, copy, dayFull, dayOf, esc, plain, plural, sleep, store } from './base.js';
+import { $, ago, app, clockOf, copy, dayFull, dayOf, esc, plain, plural, sleep, store, whenOf } from './base.js';
 import { ask, bot, botState, why } from './bot.js';
 import { openDraft, sentSomething } from './compose.js';
 import { allDemands, findDemand, topicOf } from './demandstore.js';
-import { channelLink, deleteMessage, editMessage, isForum, saveSent, sent } from './discord.js';
+import { channelLink, coreName, deleteMessage, editMessage, isForum, saveSent, sent } from './discord.js';
+import { arrive, lookAt } from './focus.js';
 import { icon } from './icons.js';
+import { addonNames, addonsIn, placeAddon } from './librarystore.js';
 import { currentView, go, register } from './nav.js';
 import { message } from './preview.js';
 import { getServer } from './team.js';
@@ -14,6 +16,7 @@ import { confirmBox, empty, fail, grow, menu, put, segment, toast } from './ui.j
 let tab = 'enviadas';
 let search = '';
 let openKey = '';
+let first = '';
 let editing = false;
 let wanted = null;
 let remote = [];
@@ -52,7 +55,9 @@ async function fetchPage(append) {
   const page = res.data.enviadas.map(fromBot);
   remote = append ? [...remote, ...page.filter((p) => !remote.some((r) => r.key === p.key))] : page;
   more = page.length === 50;
-  if (currentView() === 'enviadas') drawList();
+  if (currentView() !== 'enviadas') return;
+  drawList();
+  if (!openKey) drawDetail();
 }
 
 async function load(append = false) {
@@ -74,9 +79,26 @@ const dayName = (at) => {
   return day === now ? 'Hoje' : day === before ? 'Ontem' : dayFull(day);
 };
 
+function addonOf(r, names = addonNames()) {
+  const demand = r.demand ? findDemand(r.demand) : r.topic && allDemands().find((d) => topicOf(d) === r.topic);
+  const told = r.fields?.addon || demand?.addon || placeAddon(r.topic);
+  if (told) return names.get(coreName(told)) ?? told;
+  const [inTitle] = addonsIn(r.title || '', names);
+  const inText = addonsIn(r.parts.map((p) => p.text).join(' '), names);
+  const alone = inText.filter((x) => !inText.some((y) => y !== x && y.includes(x)));
+  return names.get(inTitle ?? (alone.length === 1 ? alone[0] : '')) ?? '';
+}
+
+function byAddon(list) {
+  const names = addonNames();
+  const groups = Map.groupBy(list, (r) => addonOf(r, names));
+  const place = (name) => (!name ? 2 : coreName(name) === first ? 0 : 1);
+  return [...groups].sort(([a], [b]) => place(a) - place(b));
+}
+
 function rowFor(r) {
   const where = `#${r.channel}${r.topic && !r.opened && r.title ? `, em ${r.title}` : ''}`;
-  return `<button type="button" class="row" role="option" aria-selected="${r.key === openKey}" data-key="${esc(r.key)}"><span class="kind">${icon(isForum(r.channel) ? 'forum' : 'hash', 15)}</span><span class="rowtext"><b>${esc(heading(r))}</b><small>${esc([where, r.who].filter(Boolean).join(', '))}</small></span><span class="rowend"><small>${clockOf(r.at)}</small>${r.edited ? '<small>editada</small>' : ''}</span></button>`;
+  return `<button type="button" class="row" role="option" aria-selected="${r.key === openKey}" data-key="${esc(r.key)}"><span class="kind">${icon(isForum(r.channel) ? 'forum' : 'hash', 15)}</span><span class="rowtext"><b>${esc(heading(r))}</b><small>${esc([where, r.who].filter(Boolean).join(', '))}</small></span><span class="rowend"><small>${whenOf(r.at)}</small>${r.edited ? '<small>editada</small>' : ''}</span></button>`;
 }
 
 const draftRow = (d) =>
@@ -94,15 +116,9 @@ function drawList() {
     return;
   }
   const shown = all.filter((r) => !text || plain([r.channel, r.title, r.who, ...r.parts.map((p) => p.text)].join(' ')).includes(text));
-  let day = '';
   box.innerHTML =
-    shown
-      .map((r) => {
-        const name = dayName(r.at);
-        const head = name === day ? '' : `<div class="group">${name}</div>`;
-        day = name;
-        return head + rowFor(r);
-      })
+    byAddon(shown)
+      .map(([name, messages]) => `<div class="group">${esc(name || 'Sem addon')}</div>${messages.map(rowFor).join('')}`)
       .join('') + (more && !text ? '<button type="button" class="link" data-act="more">Carregar mais antigas</button>' : '');
   if (!shown.length)
     box.innerHTML = text
@@ -282,7 +298,9 @@ export function startSent() {
       return toast('Rascunho apagado.', { actions: [{ label: 'Desfazer', run: () => { store.set('rascunhos', all); drawList(); } }] });
     }
     const row = e.target.closest('.row[data-key]');
-    if (row && row.dataset.key !== openKey && (await leaveText())) show(row.dataset.key);
+    if (!row || row.dataset.key === openKey || !(await leaveText())) return;
+    show(row.dataset.key);
+    lookAt(addonOf(find(openKey)), 'enviadas');
   });
   view.addEventListener('input', (e) => {
     if (e.target.id === 'sfind') {
@@ -312,6 +330,7 @@ export function startSent() {
   botState.on(() => { if (currentView() === 'enviadas') { drawList(); if (bot.online && !remote.length) load(); } });
   register('enviadas', {
     enter: async ({ tab: want, message: id, texts }) => {
+      first = coreName(arrive('enviadas')) || first;
       const byId = () => (id ? list().find((r) => r.parts.some((p) => p.id === id)) : null);
       if (!want && !id && editing) return drawList();
       if (!(await leaveText())) return;

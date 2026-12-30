@@ -1,4 +1,4 @@
-import { ago, app, copy, esc, plain, plural } from './base.js';
+import { ago, app, copy, esc, plain, plural, whenOf } from './base.js';
 import { ask, why } from './bot.js';
 import { sizeLabel } from './files.js';
 import { icon } from './icons.js';
@@ -45,7 +45,7 @@ function insideOf(e, words) {
 }
 
 const olderRow = (e) =>
-  `<button type="button" class="olderrow" data-link="${esc(e.link)}" title="Abrir no Discord"><b>${esc(e.name)}</b><small>${esc([e.who.name, ago(e.at)].join(', '))}</small><small>${sizeLabel(e.size)}</small></button>`;
+  `<button type="button" class="olderrow" data-link="${esc(e.link)}" title="Abrir no Discord"><b>${esc(e.name)}</b><small>${esc([e.who.name, whenOf(e.at)].join(', '))}</small><small>${sizeLabel(e.size)}</small></button>`;
 
 const pill = (e, what, label) => `<button type="button" class="tagpill" data-more="${what}" aria-expanded="${opened.has(`${e.id}|${what}`)}">${label}</button>`;
 
@@ -60,7 +60,7 @@ function fileRow(e, options) {
     e.inside?.total ? pill(e, 'inside', `${e.inside.total} dentro`) : ''
   ].join('');
   const under = [opened.has(`${e.id}|older`) ? e.older.map(olderRow).join('') : '', insideOf(e, words)].join('');
-  return `<div class="fitem${e.used ? ' used' : ''}" data-file="${esc(e.id)}"><div class="frow">${tick}<button type="button" class="fmain" data-link="${esc(e.link)}" title="Abrir no Discord"><span class="kind" title="${kindLabel(e.kind)}">${icon(kindBy.get(e.kind).icon, 16)}</span><span class="rowtext"><b>${fresh ? '<i class="fresh" title="Novo"></i>' : ''}${marked(e.base, words)}<i class="ext">${marked(e.ext, words)}</i></b><small title="${esc(whereOf(e.place))}">${aboutOf(e, options)}</small></span></button>${pills ? `<span class="fpills">${pills}</span>` : ''}<span class="rowend"><small>${marked(e.who.name, words)}, ${ago(e.at)}</small><small>${e.url ? '' : sizeLabel(e.size)}</small></span><span class="ftools"><button type="button" class="round" data-link="${esc(e.link)}" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 14)}</button><button type="button" class="round" data-do="get" title="${e.url ? 'Abrir o link' : 'Baixar'}" aria-label="${e.url ? 'Abrir o link' : 'Baixar'}">${icon(e.url ? 'link' : 'download', 14)}</button><button type="button" class="round" data-do="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 14)}</button></span></div>${under ? `<div class="funder">${under}</div>` : ''}</div>`;
+  return `<div class="fitem${e.used ? ' used' : ''}" data-file="${esc(e.id)}"><div class="frow">${tick}<button type="button" class="fmain" data-link="${esc(e.link)}" title="Abrir no Discord"><span class="kind" title="${kindLabel(e.kind)}">${icon(kindBy.get(e.kind).icon, 16)}</span><span class="rowtext"><b>${fresh ? '<i class="fresh" title="Novo"></i>' : ''}${marked(e.base, words)}<i class="ext">${marked(e.ext, words)}</i></b><small title="${esc(whereOf(e.place))}">${aboutOf(e, options)}</small></span></button>${pills ? `<span class="fpills">${pills}</span>` : ''}<span class="rowend"><small>${marked(e.who.name, words)}, ${whenOf(e.at)}</small><small>${e.url ? '' : sizeLabel(e.size)}</small></span><span class="ftools"><button type="button" class="round" data-link="${esc(e.link)}" title="Abrir no Discord" aria-label="Abrir no Discord">${icon('open', 14)}</button><button type="button" class="round" data-do="get" title="${e.url ? 'Abrir o link' : 'Baixar'}" aria-label="${e.url ? 'Abrir o link' : 'Baixar'}">${icon(e.url ? 'link' : 'download', 14)}</button><button type="button" class="round" data-do="more" title="Mais" aria-label="Mais opções" aria-haspopup="menu">${icon('more', 14)}</button></span></div>${under ? `<div class="funder">${under}</div>` : ''}</div>`;
 }
 
 const titleOf = (e) => (e.shots ? plural(e.shots.length, ...(e.kind === 'video' ? ['vídeo', 'vídeos'] : ['imagem', 'imagens'])) : e.name);
@@ -68,7 +68,7 @@ const titleOf = (e) => (e.shots ? plural(e.shots.length, ...(e.kind === 'video' 
 function shotsRow(e, options) {
   const { words, fresh } = options;
   const cells = e.shots.map((s) => `<button type="button" class="shot" data-link="${esc(s.link)}" data-shot="${esc(s.id)}" style="--r:${Math.min(2.2, Math.max(0.6, s.ratio)).toFixed(3)}" title="${esc(s.name)}" aria-label="Abrir ${esc(s.name)} no Discord">${s.film ? icon('film', 16) : ''}</button>`).join('');
-  return `<div class="fitem shots" data-file="${esc(e.id)}"><div class="shotshead"><b>${fresh ? '<i class="fresh" title="Novo"></i>' : ''}${titleOf(e)}</b><small title="${esc(whereOf(e.place))}">${aboutOf(e, options)}</small><span class="rowend"><small>${marked(e.who.name, words)}, ${ago(e.at)}</small></span></div><div class="shotlist">${cells}</div></div>`;
+  return `<div class="fitem shots" data-file="${esc(e.id)}"><div class="shotshead"><b>${fresh ? '<i class="fresh" title="Novo"></i>' : ''}${titleOf(e)}</b><small title="${esc(whereOf(e.place))}">${aboutOf(e, options)}</small><span class="rowend"><small>${marked(e.who.name, words)}, ${whenOf(e.at)}</small></span></div><div class="shotlist">${cells}</div></div>`;
 }
 
 export const rowOf = (e, options = {}) => (e.shots ? shotsRow : fileRow)(e, { words: [], ...options });
